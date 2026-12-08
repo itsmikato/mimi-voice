@@ -56,6 +56,7 @@
   @keyframes pulse { to { opacity: .55; } }
   #recnote { flex: 1 1 16em; }
   .steps { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; padding: 0; list-style: none; counter-reset: st; }
+  .steps[hidden] { display: none; }
   .steps li { counter-increment: st; opacity: .4; }
   .steps li::before { content: counter(st) " "; }
   .steps li.now { opacity: 1; color: #e5483d; font-weight: 600; }
@@ -73,58 +74,108 @@
   .pill:disabled { opacity: .45; cursor: wait; }
   #sayfader { margin-top: 10px; }
   .gist { font-size: 15px; margin: 6px 0 0; opacity: .85; }
+  .later { display: none !important; }
+  /* the start, before anything else shows: one centred column in the middle of the screen */
+  body.intro main { min-height: 100svh; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; text-align: center; padding-top: 32px; padding-bottom: 12vh; }
+  body.intro .lede { margin-left: auto; margin-right: auto; }
+  body.intro #start { width: min(760px, 100vw - 32px); padding: 26px 28px 24px; }
+  body.intro .recbox, body.intro .steps { justify-content: center; }
+  body.intro #recnote { flex: 0 1 100%; text-align: center; }
+  body.intro .prog { justify-content: center; }
+  #all { font-size: 12px; padding: 0; }
+  #all[hidden] { display: none; }
+  .guide { margin: 22px 0 6px; max-width: 42em; border-left: 4px solid #e5483d; padding: 4px 0 6px 20px; }
+  .guide[hidden] { display: none; }
+  .guide p { margin: 0; font-size: 24px; line-height: 1.4; color: var(--ink); }
+  .guide .bar { margin-top: 16px; }
+  .guide .pill { font-size: 17px; padding: 12px 22px; }
+  .guide.fresh p { animation: fresh .6s ease-out both; }
+  @keyframes fresh { from { opacity: 0; transform: translateY(6px); } }
+  @media (max-width: 520px) { .guide p { font-size: 20px; } .guide { padding-left: 14px; } }
+  .guide p b { font-weight: 600; }
+  .guide .pill { font-size: 16px; padding: 10px 20px; }
+  /* steps 1–2: the wave alone, without its player and voice menu; the start: the sentence shows once you record */
+  body[data-step="1"] #rowA .head, body[data-step="2"] #rowA .head { display: none; }
+  body.intro:not(.asked) #text { display: none; }
+  body.intro #all { flex-basis: 100%; margin-top: 6px; opacity: .7; }
+  body:not(.intro) #all { display: none; }
+  body:not(.all) .steplink, body.all #end { display: none; }
+  /* phases: only the active one is on screen (the full article shows them all) */
+  body:not(.all):not(.intro) .lede { display: none; }
+  body:not(.all)[data-step="4"] #start, body:not(.all)[data-step="5"] #start, body:not(.all)[data-step="6"] #start,
+  body:not(.all)[data-step="5"] #saylist, body:not(.all)[data-step="6"] #say, body:not(.all) #saybar { display: none; }
+  .guide-p { font-size: 19px; line-height: 1.5; margin: 0; max-width: 40em; }
+  #say { view-transition-name: say; } #end { view-transition-name: end; }
+  /* each step is one view transition: these parts glide to their new place instead of jumping */
+  h1 { view-transition-name: title; } .lede { view-transition-name: lede; } .kicker { view-transition-name: kicker; }
+  #start { view-transition-name: start; } #rowA { view-transition-name: wave; } #fader { view-transition-name: fader; }
+  #say1 { view-transition-name: say1; } #recbox { view-transition-name: recbox; } #text { view-transition-name: prompt; }
+  ::view-transition-group(*) { animation-duration: .5s; animation-timing-function: cubic-bezier(.3,.7,.2,1); }
   .prog i { grid-area: 1 / 1; height: 6px; border-radius: 3px; background: #e5483d; width: 0; }
 </style>
 </head>
-<body>
+<body class="intro">
 <main>
-  <div class="kicker">mimi · kyutai · part 1 of 2 · <a href="../">part 2: the desk</a></div>
+  <div class="kicker">mimi · kyutai · part 1 of 2 · <a href="../">part 2: the desk</a><span class="steplink"> · <a href="./">try it step by step</a></span></div>
   <h1>How few numbers make your voice?</h1>
   <p class="lede">Say a sentence you like. Mimi, the codec inside Kyutai’s speech models, writes your voice down as
     numbers – then find out how few of them it takes until you recognise your own voice again.</p>
 
-  <section class="wide panel">
+  <section class="wide panel" id="start">
     <div id="text" class="sub">Loading…</div>
     <div class="recbox" id="recbox">
-      <ol class="steps mono" id="steps"><li>Record yourself</li><li>Hear yourself</li><li>Hear Mimi’s copy</li><li>Slide the layers</li><li>Your clone ↓</li></ol>
+      <ol class="steps mono" id="steps" hidden><li>Record yourself</li><li>Hear yourself</li><li>Hear Mimi’s copy</li><li>Slide the layers</li><li>Your clone ↓</li></ol>
       <button class="pill rec" id="record">● Record your voice</button>
       <button class="linkish mono" id="sample">or try a sample voice</button>
       <button class="pill rec" id="next" hidden></button>
       <span id="recnote" class="mono">say any sentence, up to 6 s</span>
+      <button class="linkish mono" id="all">just the technical details? read the full article →</button>
       <div class="prog" id="prog" hidden><i></i><span class="mono small"></span></div>
     </div>
-    <div class="canvasrow" id="rowA"></div>
+    <div class="canvasrow later" id="rowA" data-show="1"></div>
 
-    <div class="fader" id="fader">
+    <div class="fader later" id="fader" data-show="2">
       <span class="mono">layers</span>
       <div><input type="range" id="n" min="0" max="32" value="32"><div class="ticks"><span class="t-narrow-hide" style="left:calc(0/32*(100% - 30px) + 15px)">0</span><span style="left:calc(1/32*(100% - 30px) + 15px)">1</span><span class="t-narrow-hide" style="left:calc(2/32*(100% - 30px) + 15px)">2</span><span style="left:calc(8/32*(100% - 30px) + 15px)">8</span><span style="left:calc(16/32*(100% - 30px) + 15px)">16</span><span style="left:calc(32/32*(100% - 30px) + 15px)">32</span></div></div>
     </div>
-    <div class="stops" id="stops"><span class="mono">try</span>
+    <div class="guide" id="say1" hidden></div>
+    <div class="stops later" id="stops" data-show="99"><span class="mono">try</span>
       <button class="pill" data-n="1">1 · only the words</button><button class="pill" data-n="2">2 · your voice appears</button>
       <button class="pill" data-n="8">8 · what Moshi hears</button><button class="pill" data-n="32">32 · everything</button></div>
-    <p id="count" class="count"></p>
-    <p class="gist">Layer 1 is the <b>caption</b>: what you said. Layers 2–32 are the <b>sketch</b>: how you sound, each layer
+    <p id="count" class="count later" data-show="99"></p>
+    <p class="gist later" data-show="99">Layer 1 is the <b>caption</b>: what you said. Layers 2–32 are the <b>sketch</b>: how you sound, each layer
       a finer correction than the last.</p>
     <div id="slidehint" class="slidehint" hidden><span class="mono"></span><button class="pill rec" id="clone2" hidden>▶&#xFE0E; Hear your clone ↓</button></div>
-    <div class="bar" style="margin-top:16px">
+    <div class="bar later" style="margin-top:16px" data-show="99">
       <button class="pill on" id="ink">Caption on</button>
       <button class="pill on" id="dl" hidden>⬇ Save this version</button>
       <button class="pill" id="save">Save picture</button>
     </div>
   </section>
 
-  <section class="wide panel" id="say">
+  <section class="wide panel later" id="say" data-show="4">
     <h2 style="margin-top:0">Your voice, saying something you never said</h2>
     <p class="gist" style="margin-top:0">The same numbers, the other way round: Kyutai’s Pocket TTS writes Mimi’s moments for a new sentence, in your voice.</p>
-    <div class="bar"><span class="mono">voice</span><select id="sayv" class="sayv"></select><span id="saytip" class="mono fine" style="flex-basis:auto;flex:1 1 16em"></span></div>
+    <div class="bar" id="saybar"><span class="mono">voice</span><select id="sayv" class="sayv"></select><span id="saytip" class="mono fine" style="flex-basis:auto;flex:1 1 16em"></span></div>
     <div class="fader" id="sayfader"><span class="mono">layers</span>
       <div><input type="range" id="sayn" min="1" max="32" value="32"><div class="ticks"><span style="left:calc(0/31*(100% - 30px) + 15px)">1</span><span class="t-narrow-hide" style="left:calc(1/31*(100% - 30px) + 15px)">2</span><span style="left:calc(7/31*(100% - 30px) + 15px)">8</span><span style="left:calc(15/31*(100% - 30px) + 15px)">16</span><span style="left:calc(31/31*(100% - 30px) + 15px)">32</span></div></div></div>
     <div id="saylist" class="saylist"></div>
-    <p class="gist" style="margin-top:22px">Mimi’s numbers don’t know which language they carry. So the same voice can speak French and Spanish: Pocket TTS’s model for that language writes the moments, Mimi turns them into sound.</p>
-    <div id="saylangs" class="saylist" style="margin-top:8px"></div>
+    <div class="guide" id="say2" hidden></div>
+    <p class="gist later" style="margin-top:22px" data-show="99">Mimi’s numbers don’t know which language they carry. So the same voice can speak French and Spanish: Pocket TTS’s model for that language writes the moments, Mimi turns them into sound.</p>
+    <div id="saylangs" class="saylist later" style="margin-top:8px" data-show="5"></div>
+    <div class="guide" id="say3" hidden></div>
   </section>
 
-  <h2>What just happened</h2>
+  <section class="wide panel later" id="end" data-show="6">
+    <h2 style="margin-top:0">That’s the whole trip</h2>
+    <p class="guide-p">Your voice, written down by Mimi as 12.5 moments a second; cut back to its caption, where only the
+      words are left; then written again by Pocket TTS – in English, French and Spanish – from the same numbers.</p>
+    <div class="bar" style="margin-top:16px"><button class="pill rec" id="toarticle">Read the full article →</button>
+      <a class="pill" href="../">Part 2: the desk →</a><a class="pill" href="./">↺ Start again</a></div>
+  </section>
+
+  <div id="explain" class="later" data-show="99">
+  <h2>What happens to your voice</h2>
   <p>Mimi cut your sentence into moments of 80 ms – 12.5 a second – and wrote each one down as a stack of up to 32
     numbers, one per layer. The first is a <b>caption</b> of what is said; the rest are a <b>sketch</b> of how it
     sounds. Sliding down, you heard the sketch fall away: the words stay longest, your voice goes next. Somewhere
@@ -156,7 +207,8 @@
     the first layer holds the words and the rest the voice is known (<a href="https://arxiv.org/abs/2308.16692">SpeechTokenizer</a>,
     <a href="https://arxiv.org/abs/2410.00037">Moshi</a>); this page lets you see and hear it. Mimi by
     <a href="https://github.com/kyutai-labs/moshi">Kyutai</a>, CC BY 4.0. Made by Michael Kittel.</details>
+  </div>
 </main>
-<script src="paint.js?v=2026-12-09l"></script>
+<script src="paint.js?v=2026-12-09r"></script>
 </body>
 </html>

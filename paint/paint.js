@@ -193,8 +193,9 @@
     sel.onchange = () => { stopAll(); S.v[i] = +sel.value; render(); };
     row.querySelector(".play").onclick = () => play(i);
   });
-  $("n").oninput = () => { S.n = +$("n").value; stopAll(); morph(); };
-  $("n").onchange = () => { if (step >= 3) { play(0); if (step === 3) guide(4); } };
+  $("n").oninput = () => { S.n = +$("n").value; stopAll(); morph();
+    if (!showAll && (step === 2 || step === 3)) { const t = $("say1").firstChild; if (t) t.innerHTML = slideText(S.n); } };   // live, no glide: it would catch the drag
+  $("n").onchange = () => { if (step >= 2) { play(0); if (step === 2) guide(3); } };
   // the wave glides to the new number of layers instead of jumping
   let morphing = false;
   function morph() {
@@ -291,6 +292,7 @@
     const A = rec(S.s, S.v[0]) || rec(S.s, 0);
     if (A !== base) { base = A; placed.clear(); }                // one row: every recording at its own length
     [A].forEach((r, i) => {
+      if (!rows[i].querySelector("canvas").clientWidth) return;   // still hidden: drawn once it shows
       const p = playing[i], now = p ? audio().currentTime - p.t0 : Infinity;   // while spoken: paint up to this moment
       paint(rows[i].querySelector("canvas"), r, S.n, now, null);
     });
@@ -337,37 +339,83 @@
     return pending.get(r.id);
   }
   const note = (t) => $("recnote").textContent = t;
-  // ---------- the guided path: record, hear yourself, hear Mimi's copy, slide the layers, your clone ----------
-  let step = 0;
+  // ---------- the guided path: record → your wave → Mimi's copy + the slider → the stops → your clone → languages ----------
+  // Only what the step needs is on screen: parts wait (data-show = the step they appear at, class "later") and a short
+  // text under the newest part says what happened, with the next step's button. Each change is one view transition, so
+  // the page glides from step to step. "show everything" (or ?all) opens it all at once, without the guide texts.
+  let step = 0, shown = 0, showAll = /[?&]all\b/.test(location.search);
+  const glide = (f) => {
+    if (!document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return f();
+    const t = document.startViewTransition(f); t.ready.catch(() => {}); t.finished.catch(() => {});   // a newer glide may cut it short
+  };
+  function reveal(k) {
+    shown = Math.max(shown, k); let grew = false;
+    document.querySelectorAll("[data-show]").forEach((e) => {
+      const hide = !showAll && +e.dataset.show > shown;
+      if (!hide && e.classList.contains("later")) { e.classList.remove("later"); grew = true; }
+      else if (hide) e.classList.add("later");
+    });
+    document.querySelectorAll(".guide").forEach((g) => g.hidden = showAll || g !== guideBox);
+    if (grew) render();                                        // a canvas drawn while hidden has no size
+  }
+  let guideBox = null;
+  function tell(box, text, buttons = []) {                     // the text under the newest part, and its buttons
+    guideBox = $(box); guideBox.classList.remove("fresh"); void guideBox.offsetWidth; guideBox.classList.add("fresh");
+    guideBox.innerHTML = `<p>${text}</p>` + (buttons.length ? `<div class="bar"></div>` : "");
+    buttons.forEach(([label, act, main]) => { const b = document.createElement("button");
+      b.className = main ? "pill rec" : "pill"; b.textContent = label; b.onclick = act; guideBox.lastChild.append(b); });
+  }
+  function into(id) {                                          // after the glide: bring the new text into view
+    setTimeout(() => { const r = $(id).getBoundingClientRect();
+      if (r.bottom > innerHeight - 16 || r.top < 0) scrollBy({ top: Math.min(r.top - 90, r.bottom - innerHeight + 32), behavior: "smooth" }); }, 420);
+  }
   function guide(n) {
     const more = (canClone && lastId) || fromSample;                    // a clone, or the sample voice saying more
-    step = n; $("steps").lastElementChild.hidden = !(canClone || fromSample);
-    $("steps").querySelectorAll("li").forEach((li, i) => { li.classList.toggle("now", i === n); li.classList.toggle("done", i < n); });
-    const b = $("next"); b.hidden = !(n === 1 || n === 2); $("fader").classList.toggle("hint", n === 3);
-    const h = $("slidehint"); h.hidden = !(n === 3 || (n === 4 && more)); $("clone2").hidden = n !== 4 || !more;
-    $("clone2").textContent = fromSample ? `▶\uFE0E Hear ${D.voices[sampleV]} say more ↓` : "▶\uFE0E Hear your clone ↓";   // the tip sits by the slider
-    if (n === 1) b.textContent = "▶\uFE0E Hear yourself";
-    if (n === 2) b.textContent = "▶\uFE0E Hear Mimi's copy";
-    if (n === 3) {
-      note("Drag the slider below.");
-      h.firstElementChild.textContent = "Drag down, let go, listen. At 1 layer: only the words, not your voice.";
-      $("fader").scrollIntoView({ behavior: "smooth", block: "center" });
-    }
-    if (n === 4 && more) {
-      note(fromSample ? "Go on below: the same voice, saying more." : "Save a version you like – or go on below: your voice saying something new.");
-      h.firstElementChild.textContent = "Try caption off too. Then:";
-    }
+    const you = fromSample ? D.voices[sampleV] : "you", yours = fromSample ? `${D.voices[sampleV]}’s` : "your";
+    const same = n === step && guideBox; step = n;
+    if (!same && n >= 1 && n <= 3) into("say1");
+    if (!same && n >= 4) setTimeout(() => scrollTo({ top: 0, behavior: "smooth" }), 60);   // a new phase: from its top
+    glide(() => {
+      document.body.classList.toggle("intro", n === 0 && !showAll); document.body.dataset.step = n;
+      const rb = $("record");
+      if (n >= 1 && !mr) { rb.className = "linkish mono"; rb.textContent = fromSample ? "● record your own voice instead" : "↺ record again"; }
+      if (n === 0) guideBox = null;
+      if (n === 1) tell("say1", `This is ${fromSample ? `${you}’s recording` : "you"}, as Mimi wrote ${fromSample ? "it" : "you"} down: 12.5 moments a second, each one a stack of up to 32 numbers. The colours come from those numbers too.`,
+        [[`▶\uFE0E Hear ${fromSample ? you : "yourself"}`, () => play(0, null, true)], ["Mimi’s copy →", copy, true]]);
+      if (n === 2) tell("say1", `Now Mimi’s copy: ${yours} voice rebuilt from nothing but those numbers, all 32 layers of them. Drag the slider down: fewer layers means fewer numbers – ${yours} voice squeezed into less data. Let go and listen – when ${fromSample ? `does ${you} stop sounding like ${you}` : "do you stop sounding like you"}?`,
+        [["▶\uFE0E Hear Mimi’s copy", () => play(0)]]);
+      if (n === 3) tell("say1", slideText(S.n),
+        [more ? [fromSample ? `${you} says something new →` : "Your clone →", () => $("clone2").onclick(), true] : ["Finish →", () => guide(6), true]]);
+      if (n === 4) tell("say2", `${fromSample ? `${you} again – this time a sentence` : "Your voice, saying something you never said –"} written by Kyutai’s Pocket TTS as Mimi’s numbers, then decoded by Mimi. Slide the layers here too.`,
+        [["← back", () => guide(3)], ["French and Spanish →", () => guide(5), true]]);
+      if (n === 5) tell("say3", "Mimi’s numbers don’t know which language they carry. So the same voice can speak French and Spanish: Pocket TTS’s model for that language writes the moments, Mimi turns them into sound.",
+        [["← back", () => guide(4)], ["Finish →", () => guide(6), true]]);
+      if (n === 6) guideBox = null;
+      reveal(n);
+    });
   }
+  // while sliding (steps 2–3): what this many layers cost, and what is left of the voice
+  function slideText(n) {
+    const v = fromSample ? "the voice" : "your voice", per = n * 12.5, kb = n * 137.5 / 1000, x = Math.round(384 / kb);
+    const cost = `<b>${n} layer${n > 1 ? "s" : ""}</b> – ${per.toLocaleString("en")} numbers a second, ${kb < 1 ? kb.toFixed(2) : kb.toFixed(1)} kbit/s: ${x.toLocaleString("en")}× less data than plain audio.`;
+    if (n < 1) return "<b>0 layers</b> – no numbers, nothing left to hear.";
+    if (n === 1) return `${cost} Only the caption is left: the words, but not ${v}.`;
+    if (n <= 4) return `${cost} ${v[0].toUpperCase() + v.slice(1)} starts to come back – rough, but there.`;
+    if (n <= 12) return `${cost} Around here most people recognise themselves. Moshi, Kyutai’s talking model, speaks with 8.`;
+    if (n < 32) return `${cost} Each layer now adds less – fine detail you barely hear.`;
+    return `${cost} Mimi’s full copy – and still a fraction of the audio.`;
+  }
+  function copy() {                                            // step 1 → 2: the slider glides in and Mimi's copy plays
+    S.n = 32; S.nShow = 32; S.ink = true; $("n").value = 32; guide(2); setTimeout(() => play(0), 350);
+  }
+  // the full article: every part at once, with its explanations, for reading rather than a guided try
+  function article() { showAll = true; stopAll(); glide(() => { document.body.classList.remove("intro"); document.body.classList.add("all"); reveal(99); });
+    setTimeout(() => $("explain").scrollIntoView({ behavior: "smooth", block: "start" }), 500); }
+  $("all").onclick = article; $("toarticle").onclick = article;
+  if (showAll) document.body.classList.add("all");
   guide(0);
-  $("clone2").onclick = () => { $("say").scrollIntoView({ behavior: "smooth", block: "start" }); $("sayv").value = fromSample ? String(sampleV) : "clone"; say(EN); };
-  $("next").onclick = () => {
-    if (step === 1) { note("You, straight from the microphone."); play(0, () => guide(2), true); }
-    else if (step === 2) {
-      S.n = 32; S.nShow = 32; S.ink = true; $("n").value = 32; render();
-      note("Mimi's copy: you, rebuilt from 32 numbers every 80 ms.");
-      play(0, () => guide(3));
-    }
-  };
+  $("clone2").onclick = () => { guide(4);
+    $("sayv").value = fromSample ? String(sampleV) : "clone"; say(EN); };
   // a bar for the waits: timed to how long each step usually takes (the server can't report progress),
   // it eases towards the end and jumps to full when the answer arrives
   const prog = (() => {
@@ -462,7 +510,7 @@
       }
       submit(async () => buf, s);
     } };
-    btn.classList.add("rec", "on"); btn.textContent = "■ Stop";
+    glide(() => { btn.className = "pill rec on"; btn.textContent = "■ Stop"; $("sample").hidden = true; document.body.classList.add("asked"); });
     note("say any sentence, up to 6 s");
     prog.start(MAX_REC, "recording", true);
     timer = setTimeout(() => mr && mr.stop(), MAX_REC * 1000);
@@ -516,7 +564,7 @@
       note("");
       render(); guide(1);
     } catch (e) {
-      prog.stop(); btn.textContent = "● Record your voice"; btn.classList.add("rec"); $("sample").hidden = false;
+      prog.stop(); btn.className = step ? "linkish mono" : "pill rec"; btn.textContent = step ? "↺ record again" : "● Record your voice"; $("sample").hidden = !!step;
       note(e.message === "silent" ? `that was silent – check the microphone and try again (${lastTake})`
         : e.name === "TypeError" ? "the Mimi server did not answer – try again in a minute"
         : /^\d+$/.test(e.message) ? `the Mimi server answered with an error (${e.message}) – try again`
@@ -531,8 +579,8 @@
     const v = [4, 1, 10, 9][Math.floor(Math.random() * 4)];
     fromSample = true; sampleV = v; S.v = [v]; S.n = 32; S.nShow = 32; S.ink = true; $("n").value = 32;
     rows.forEach((row) => row.querySelector("select").value = v); views.forEach((x) => x.key = null);
-    $("sample").hidden = true; $("record").classList.remove("rec");   // the red button is the next step
-    note(`A sample: ${D.voices[v]}'s recording, going through the steps as if it were yours.`);
+    $("sample").hidden = true;
+    note(`A sample: ${D.voices[v]}’s recording, going through the steps as if it were yours.`);
     sayVoices(); render(); guide(1);
   };
 
@@ -580,7 +628,6 @@
     const src = audio().createBufferSource(); src.buffer = b; out(audio(), src, n); src.start();
     sayNow = { src, row }; row.classList.add("on");
     src.onended = () => { if (sayNow && sayNow.src === src) stopSay(); };
-    if ((v === "clone" || fromSample) && step === 4) guide(5);
   }
   const sayRows = {};
   [[EN, "saylist", D.sentences[EN]], ...Object.entries(LANGS).map(([k, [, t, en]]) => [k, "saylangs", t, en])].forEach(([s, box, t, en]) => {
