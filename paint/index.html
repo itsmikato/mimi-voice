@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>How few numbers make your voice? – Kyutai’s Mimi, with your own voice</title>
+<title>Mimi – How few numbers make your voice?</title>
 <link rel="stylesheet" href="common.css">
 <style>
   .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -84,14 +84,25 @@
   body.intro .prog { justify-content: center; }
   #all { font-size: 12px; padding: 0; }
   #all[hidden] { display: none; }
-  .guide { margin: 22px 0 6px; max-width: 42em; border-left: 4px solid #e5483d; padding: 4px 0 6px 20px; }
+  .sharecard { margin-top: 20px; }
+  .sharecard[hidden] { display: none; }
+  .sharecard img { display: block; width: 100%; max-width: 720px; border-radius: 10px; box-shadow: 0 1px 2px rgba(60,40,10,.12), 0 12px 30px -14px rgba(60,40,10,.35); }
+  .sharecard .pill { margin-top: 14px; font-size: 17px; padding: 12px 22px; }
+  #live { flex-basis: 100%; width: 100%; height: 86px; border-radius: 6px; background: #f6f1e7; display: block; }
+  #live[hidden] { display: none; }
+  /* the red bar on the left fills up as you go: a quiet progress bar through the steps (full at the end) */
+  .guide, .endp { position: relative; margin: 22px 0 6px; max-width: 42em; padding: 4px 0 6px 22px; --p: 0; }
+  .guide::before, .endp::before, .guide::after, .endp::after { content: ""; position: absolute; left: 0; top: 0; width: 4px; border-radius: 2px; }
+  .guide::before, .endp::before { bottom: 0; background: rgba(229,72,61,.18); }
+  .guide::after, .endp::after { height: calc(var(--p) * 100%); background: #e5483d; transition: height .9s cubic-bezier(.3,.7,.2,1); }
+  .endp { --p: 1; margin-top: 8px; }
   .guide[hidden] { display: none; }
   .guide p { margin: 0; font-size: 24px; line-height: 1.4; color: var(--ink); }
   .guide .bar { margin-top: 16px; }
   .guide .pill { font-size: 17px; padding: 12px 22px; }
   .guide.fresh p { animation: fresh .6s ease-out both; }
   @keyframes fresh { from { opacity: 0; transform: translateY(6px); } }
-  @media (max-width: 520px) { .guide p { font-size: 20px; } .guide { padding-left: 14px; } }
+  @media (max-width: 520px) { .guide p { font-size: 20px; } .guide, .endp { padding-left: 16px; } }
   .guide p b { font-weight: 600; }
   .guide .pill { font-size: 16px; padding: 10px 20px; }
   /* steps 1–2: the wave alone, without its player and voice menu; the start: the sentence shows once you record */
@@ -107,7 +118,7 @@
   .guide-p { font-size: 19px; line-height: 1.5; margin: 0; max-width: 40em; }
   #say { view-transition-name: say; } #end { view-transition-name: end; }
   /* each step is one view transition: these parts glide to their new place instead of jumping */
-  h1 { view-transition-name: title; } .lede { view-transition-name: lede; } .kicker { view-transition-name: kicker; }
+  h1 { view-transition-name: title; text-wrap: balance; } .lede { view-transition-name: lede; } .kicker { view-transition-name: kicker; }
   #start { view-transition-name: start; } #rowA { view-transition-name: wave; } #fader { view-transition-name: fader; }
   #say1 { view-transition-name: say1; } #recbox { view-transition-name: recbox; } #text { view-transition-name: prompt; }
   ::view-transition-group(*) { animation-duration: .5s; animation-timing-function: cubic-bezier(.3,.7,.2,1); }
@@ -117,7 +128,7 @@
 <body class="intro">
 <main>
   <div class="kicker">mimi · kyutai · part 1 of 2 · <a href="../">part 2: the desk</a><span class="steplink"> · <a href="./">try it step by step</a></span></div>
-  <h1>How few numbers make your voice?</h1>
+  <h1>Mimi – How few numbers make your voice?</h1>
   <p class="lede">Say a sentence you like. Mimi, the codec inside Kyutai’s speech models, writes your voice down as
     numbers – then find out how few of them it takes until you recognise your own voice again.</p>
 
@@ -130,6 +141,7 @@
       <button class="pill rec" id="next" hidden></button>
       <span id="recnote" class="mono">say any sentence, up to 6 s</span>
       <button class="linkish mono" id="all">just the technical details? read the full article →</button>
+      <canvas id="live" hidden></canvas>
       <div class="prog" id="prog" hidden><i></i><span class="mono small"></span></div>
     </div>
     <div class="canvasrow later" id="rowA" data-show="1"></div>
@@ -168,9 +180,11 @@
 
   <section class="wide panel later" id="end" data-show="6">
     <h2 style="margin-top:0">That’s the whole trip</h2>
-    <p class="guide-p">Your voice, written down by Mimi as 12.5 moments a second; cut back to its caption, where only the
+    <p class="guide-p endp">Your voice, written down by Mimi as 12.5 moments a second; cut back to its caption, where only the
       words are left; then written again by Pocket TTS – in English, French and Spanish – from the same numbers.</p>
-    <div class="bar" style="margin-top:16px"><button class="pill rec" id="toarticle">Read the full article →</button>
+    <div id="card" class="sharecard" hidden><img id="cardimg" alt="Your voice as Mimi writes it: the coloured wave, with how many numbers it takes">
+      <button class="pill rec" id="share">⇪ Share your card</button></div>
+    <div class="bar" style="margin-top:16px"><button class="pill" id="toarticle">Read the full article →</button>
       <a class="pill" href="../">Part 2: the desk →</a><a class="pill" href="./">↺ Start again</a></div>
   </section>
 
@@ -209,6 +223,6 @@
     <a href="https://github.com/kyutai-labs/moshi">Kyutai</a>, CC BY 4.0. Made by Michael Kittel.</details>
   </div>
 </main>
-<script src="paint.js?v=2026-12-09r"></script>
+<script src="paint.js?v=2026-12-09u"></script>
 </body>
 </html>

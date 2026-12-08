@@ -193,6 +193,17 @@
     sel.onchange = () => { stopAll(); S.v[i] = +sel.value; render(); };
     row.querySelector(".play").onclick = () => play(i);
   });
+  // a soft tick for every layer the slider passes: higher layers, a little higher tick
+  let lastTick = { n: null, say: null };
+  function tick(which, n) {
+    if (lastTick[which] === n) return; const first = lastTick[which] === null; lastTick[which] = n; if (first) return;
+    const c = audio(); if (c.state !== "running") return;
+    const o = c.createOscillator(), g = c.createGain(), t = c.currentTime;
+    o.type = "sine"; o.frequency.value = 520 * Math.pow(2, n / 24);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.05, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+    o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + 0.06);
+  }
+  $("n").addEventListener("input", () => tick("n", +$("n").value));
   $("n").oninput = () => { S.n = +$("n").value; stopAll(); morph();
     if (!showAll && (step === 2 || step === 3)) { const t = $("say1").firstChild; if (t) t.innerHTML = slideText(S.n); } };   // live, no glide: it would catch the drag
   $("n").onchange = () => { if (step >= 2) { play(0); if (step === 2) guide(3); } };
@@ -234,11 +245,11 @@
     cvs.forEach((cv, i) => { const y = top + i * (h + gap); g.fillText(D.voices[S.v[i]], m, y - 10 * dpr); g.drawImage(cv, m, y); });
     g.font = `${12 * dpr}px Mono, monospace`; g.fillStyle = "rgba(29,31,79,.6)";
     g.fillText(`Mimi · ${label(S.n)}`, m, c.height - 40 * dpr);
-    g.fillText("How few numbers make your voice? · itsmikato.github.io/mimi-desk/paint", m, c.height - 20 * dpr);
+    g.fillText("Mimi – How few numbers make your voice? · itsmikato.github.io/mimi-desk/paint", m, c.height - 20 * dpr);
     const blob = await new Promise((r) => c.toBlob(r, "image/png"));
     const file = new File([blob], `mimi-painting-${D.voices[S.v[0]]}.png`.toLowerCase(), { type: "image/png" });
     if (navigator.canShare && navigator.canShare({ files: [file] }) && matchMedia("(pointer: coarse)").matches) {
-      try { await navigator.share({ files: [file], title: "How few numbers make your voice?" }); return; } catch {}
+      try { await navigator.share({ files: [file], title: "Mimi – How few numbers make your voice?" }); return; } catch {}
     }
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = file.name; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
@@ -360,7 +371,9 @@
   }
   let guideBox = null;
   function tell(box, text, buttons = []) {                     // the text under the newest part, and its buttons
+    const from = guideBox ? guideBox.style.getPropertyValue("--p") || "0" : "0", to = String(Math.min(1, step / 6));
     guideBox = $(box); guideBox.classList.remove("fresh"); void guideBox.offsetWidth; guideBox.classList.add("fresh");
+    const gb = guideBox; gb.style.setProperty("--p", from); requestAnimationFrame(() => requestAnimationFrame(() => gb.style.setProperty("--p", to)));
     guideBox.innerHTML = `<p>${text}</p>` + (buttons.length ? `<div class="bar"></div>` : "");
     buttons.forEach(([label, act, main]) => { const b = document.createElement("button");
       b.className = main ? "pill rec" : "pill"; b.textContent = label; b.onclick = act; guideBox.lastChild.append(b); });
@@ -372,7 +385,10 @@
   function guide(n) {
     const more = (canClone && lastId) || fromSample;                    // a clone, or the sample voice saying more
     const you = fromSample ? D.voices[sampleV] : "you", yours = fromSample ? `${D.voices[sampleV]}’s` : "your";
+    if (n >= 4 && step >= 1 && step <= 3) snapWave();          // leaving your voice: keep its full-colour wave for the card
+    if (n >= 1) $("live").hidden = true;                          // the recording's own wave: gone once Mimi's is there
     const same = n === step && guideBox; step = n;
+    if (n === 6) setTimeout(showCard, 50);
     if (!same && n >= 1 && n <= 3) into("say1");
     if (!same && n >= 4) setTimeout(() => scrollTo({ top: 0, behavior: "smooth" }), 60);   // a new phase: from its top
     glide(() => {
@@ -405,6 +421,38 @@
     if (n < 32) return `${cost} Each layer now adds less – fine detail you barely hear.`;
     return `${cost} Mimi’s full copy – and still a fraction of the audio.`;
   }
+  // ---------- the share card: your wave, one line, the address – to send or post ----------
+  let waveSnap = null, cardCanvas = null;
+  function snapWave() {
+    const cv = rows[0].querySelector("canvas"); if (!cv.clientWidth) return;
+    stopAll(); S.n = 32; S.nShow = 32; S.ink = true; $("n").value = 32; render();   // all 32 layers: every colour
+    const c = document.createElement("canvas"); c.width = cv.width; c.height = cv.height; c.getContext("2d").drawImage(cv, 0, 0); waveSnap = c;
+  }
+  async function showCard() {
+    const box = $("card"); if (!waveSnap) { box.hidden = true; return; }
+    await document.fonts.ready;
+    const W = 1200, H = 630, c = document.createElement("canvas"); c.width = W; c.height = H; const g = c.getContext("2d");
+    g.fillStyle = "#fffdf8"; g.fillRect(0, 0, W, H);
+    const r = rec(S.s, S.v[0]), F = r ? r.frames : 0, fmt = (x) => x.toLocaleString("en"), name = fromSample ? D.voices[sampleV] : null;
+    g.fillStyle = "#1d1f4f"; g.font = '600 50px "Inter", sans-serif';
+    g.fillText(name ? `${name}’s voice, as Mimi writes it` : "My voice, as Mimi writes it", 56, 96);
+    const ww = W - 112, wh = Math.min(330, ww * waveSnap.height / waveSnap.width);
+    g.save(); g.beginPath(); g.roundRect(56, 128, ww, wh, 8); g.clip(); g.drawImage(waveSnap, 56, 128, ww, wh); g.restore();
+    g.font = 'italic 34px "Garamond", serif';
+    g.fillText(F ? `${(F * 0.08).toFixed(1)} seconds of ${name ? "speech" : "me"}: ${fmt(F * 8)} numbers at 8 layers.` : "A voice in 100 numbers a second.", 56, 128 + wh + 54);
+    g.font = '28px "Garamond", serif'; g.globalAlpha = 0.75;
+    g.fillText(F ? `Plain audio needs ${fmt(F * 1920)} – and it still sounds like ${name ? name : "me"}.` : "", 56, 128 + wh + 96);
+    g.globalAlpha = 0.6; g.font = '20px "Mono", monospace';
+    g.fillText("itsmikato.github.io/mimi-desk/paint  ·  Mimi by Kyutai", 56, H - 34);
+    cardCanvas = c; $("cardimg").src = c.toDataURL("image/png"); box.hidden = false;
+  }
+  $("share").onclick = () => cardCanvas && cardCanvas.toBlob(async (blob) => {
+    const file = new File([blob], fromSample ? "mimi-voice.png" : "my-voice-by-mimi.png", { type: "image/png" });
+    if (navigator.canShare && navigator.canShare({ files: [file] }) && matchMedia("(pointer: coarse)").matches) {
+      try { await navigator.share({ files: [file], title: "My voice, as Mimi writes it", url: "https://itsmikato.github.io/mimi-desk/paint/" }); return; } catch {}
+    }
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = file.name; a.click();
+  }, "image/png");
   function copy() {                                            // step 1 → 2: the slider glides in and Mimi's copy plays
     S.n = 32; S.nShow = 32; S.ink = true; $("n").value = 32; guide(2); setTimeout(() => play(0), 350);
   }
@@ -469,6 +517,22 @@
   const setSession = (t) => { try { navigator.audioSession.type = t; } catch {} };
   if (MAC_SAFARI) setSession("play-and-record");
   const session = (t) => { if (navigator.audioSession && !MAC_SAFARI) setSession(t); }; const MAX_REC = 6;              // seconds: the sentences take 2–4 s to read
+  // while you speak: your voice draws itself, left to right over the 6 seconds (louder = taller; scaled to your
+  // own loudest so far, so a quiet microphone still draws)
+  function liveWave() {
+    const cv = $("live"), dpr = devicePixelRatio || 1; cv.hidden = false;
+    const w = cv.clientWidth, h = cv.clientHeight; cv.width = w * dpr; cv.height = h * dpr;
+    const g = cv.getContext("2d"); g.scale(dpr, dpr); g.clearRect(0, 0, w, h);
+    let lastX = 0;
+    return {
+      add(f, rms, peak) {
+        const x = Math.min(1, f) * w, a = Math.sqrt(rms / Math.max(peak, 0.004)) * (h / 2 - 3) * (rms > 0.002 ? 1 : 0.15);
+        g.fillStyle = "#1d1f4f"; g.globalAlpha = 0.85;
+        g.fillRect(lastX, h / 2 - Math.max(1, a), Math.max(1.5, x - lastX + 0.5), Math.max(2, 2 * a)); lastX = x;
+      },
+      done() { setTimeout(() => { if (!mr) cv.hidden = true; }, 400); },
+    };
+  }
   $("record").onclick = async () => {
     if (mr) return mr.stop();
     if (asking) return;                                          // Safari refuses a second request while it asks
@@ -516,10 +580,12 @@
     timer = setTimeout(() => mr && mr.stop(), MAX_REC * 1000);
     // stop by itself after about a second of quiet, once you have spoken: the take is as long as your speech
     const fb = new Float32Array(an.fftSize); let heard = false, peak = 0, quiet = 0, last = performance.now();
+    const lw = liveWave();
     const watch = () => {
-      if (!mr) return;
+      if (!mr) return lw.done();
       an.getFloatTimeDomainData(fb); let en = 0; for (const x of fb) en += x * x;
       const rms = Math.sqrt(en / fb.length), now = performance.now(); peak = Math.max(peak, rms);
+      lw.add((now - t0) / 1000 / MAX_REC, rms, peak);
       if (rms > 0.015) heard = true;                          // (no auto gain: quieter input)
       quiet = heard && rms < Math.max(0.01, peak * 0.12) ? quiet + now - last : 0; last = now;
       if (quiet > 1100) return mr.stop();
@@ -636,6 +702,7 @@
     row.onclick = () => say(s); $(box).append(row); sayRows[s] = row;
   });
   $("sayv").onchange = stopSay;
+  $("sayn").addEventListener("input", () => tick("say", +$("sayn").value));
   $("sayn").onchange = () => { if (lastSay !== null) { stopSay(); say(lastSay); } };   // let go: hear the same sentence again
   sayVoices();
 

@@ -1,4 +1,4 @@
-# How few numbers make your voice?
+# Mimi – How few numbers make your voice?
 
 An interactive explainer for [Mimi](https://github.com/kyutai-labs/moshi), the neural audio codec inside
 Kyutai's speech models, built around your own voice.
