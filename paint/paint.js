@@ -389,18 +389,20 @@
   })();
   // Recording keeps the microphone's raw samples (Web Audio), with no MediaRecorder file in between: Safari's
   // recorded files don't always decode back, and raw samples are what the server wants anyway.
-  let mr = null, lastTake = "", asking = false; const MAX_REC = 6;              // seconds: the sentences take 2–4 s to read
+  let mr = null, lastTake = "", asking = false;
+  const session = (t) => { try { if (navigator.audioSession) navigator.audioSession.type = t; } catch {} }; const MAX_REC = 6;              // seconds: the sentences take 2–4 s to read
   $("record").onclick = async () => {
     if (mr) return mr.stop();
     if (asking) return;                                          // Safari refuses a second request while it asks
     stopAll(); const ac = audio(); ac.resume();                 // inside the tap, or iOS keeps audio suspended
     let stream; asking = true;
+    session("play-and-record");                                  // Safari: a page that has played sound is set to playback only
     note("allow the microphone when your browser asks");
     const md = navigator.mediaDevices;
     try { stream = await md.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true } }); }
     catch (err) {
       if (err && err.name !== "NotAllowedError") try { stream = await md.getUserMedia({ audio: true }); } catch (e2) { err = e2; }   // once more, plainly
-      if (!stream) { asking = false; prog.stop(); return note(err && err.name === "NotAllowedError" ? "no microphone allowed – allow it in the browser's settings for this site and try again"
+      if (!stream) { asking = false; session("auto"); prog.stop(); return note(err && err.name === "NotAllowedError" ? "no microphone allowed – allow it in the browser's settings for this site and try again"
         : `the microphone did not start (${err && err.name || "error"}${err && err.message ? ": " + err.message : ""}) – try again, or the sample voice`); }
     }
     asking = false;
@@ -414,7 +416,7 @@
     mr = { stop() {
       if (!mr) return; mr = null; clearTimeout(timer); prog.stop(); btn.classList.remove("on");
       try { src.disconnect(); tap.disconnect(); mute.disconnect(); } catch {}
-      stream.getTracks().forEach((t) => t.stop());
+      stream.getTracks().forEach((t) => t.stop()); session("auto");   // back to normal output (not the iPhone's earpiece)
       const n = chunks.reduce((a, c) => a + c.length, 0), buf = ac.createBuffer(1, Math.max(1, n), ac.sampleRate);
       const d = buf.getChannelData(0); let o = 0; for (const c of chunks) { d.set(c, o); o += c.length; }
       let pk = 0; for (let i = 0; i < d.length; i += 7) pk = Math.max(pk, Math.abs(d[i]));
