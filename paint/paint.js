@@ -302,7 +302,7 @@
   // meanwhile the sample voice works without it
   (async () => {
     const rb = $("record");
-    if (!navigator.mediaDevices || !window.MediaRecorder) { rb.hidden = true; return note("this browser can't record – try the sample voice"); }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { rb.hidden = true; return note("this browser can't record – try the sample voice"); }
     rb.disabled = true;
     const slow = setTimeout(() => step === 0 && note("the Mimi server is waking up (up to a minute) – the sample voice works now"), 1500);
     for (let i = 0; i < 18; i++) {
@@ -387,33 +387,44 @@
       stop,
     };
   })();
-  let mr = null; const MAX_REC = 6;              // seconds: the sentences take 2–4 s to read
+  // Recording keeps the microphone's raw samples (Web Audio), with no MediaRecorder file in between: Safari's
+  // recorded files don't always decode back, and raw samples are what the server wants anyway.
+  let mr = null, lastTake = ""; const MAX_REC = 6;              // seconds: the sentences take 2–4 s to read
   $("record").onclick = async () => {
     if (mr) return mr.stop();
-    stopAll(); audio().resume();                                // inside the tap, or iOS keeps audio suspended
+    stopAll(); const ac = audio(); ac.resume();                 // inside the tap, or iOS keeps audio suspended
     let stream;
     note("allow the microphone when your browser asks");
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true } }); }
-    catch { prog.stop(); return note("no microphone allowed – your browser asks once; allow it to record"); }
-    const s = S.s, chunks = []; mr = new MediaRecorder(stream); const mr0 = mr, btn = $("record");
-    mr.ondataavailable = (e) => chunks.push(e.data);
-    mr.onstop = () => {
-      clearTimeout(timer); prog.stop(); stream.getTracks().forEach((t) => t.stop()); mr = null;
-      btn.classList.remove("on");
-      submit(async () => audio().decodeAudioData(await new Blob(chunks, { type: mr0.mimeType }).arrayBuffer()), s);
-    };
-    mr.start(); btn.classList.add("rec", "on"); btn.textContent = "■ Stop";
+    catch (err) { prog.stop(); return note(err && err.name === "NotAllowedError" ? "no microphone allowed – allow it in the browser's settings for this site and try again"
+      : `the microphone did not start (${err && err.name || "error"}) – try again, or the sample voice`); }
+    await ac.resume();
+    const s = S.s, btn = $("record"), chunks = [], src = ac.createMediaStreamSource(stream);
+    const tap = ac.createScriptProcessor(4096, 1, 1), mute = ac.createGain(); mute.gain.value = 0;
+    tap.onaudioprocess = (e) => { if (mr) chunks.push(new Float32Array(e.inputBuffer.getChannelData(0))); };
+    src.connect(tap); tap.connect(mute); mute.connect(ac.destination);   // a processor only runs when connected through
+    const an = ac.createAnalyser(); an.fftSize = 2048; src.connect(an);
+    let timer = 0;
+    mr = { stop() {
+      if (!mr) return; mr = null; clearTimeout(timer); prog.stop(); btn.classList.remove("on");
+      try { src.disconnect(); tap.disconnect(); mute.disconnect(); } catch {}
+      stream.getTracks().forEach((t) => t.stop());
+      const n = chunks.reduce((a, c) => a + c.length, 0), buf = ac.createBuffer(1, Math.max(1, n), ac.sampleRate);
+      const d = buf.getChannelData(0); let o = 0; for (const c of chunks) { d.set(c, o); o += c.length; }
+      let pk = 0; for (let i = 0; i < d.length; i += 7) pk = Math.max(pk, Math.abs(d[i]));
+      lastTake = `peak ${pk.toFixed(3)} · ${(n / ac.sampleRate).toFixed(1)} s at ${ac.sampleRate} Hz · audio ${ac.state}`;
+      submit(async () => buf, s);
+    } };
+    btn.classList.add("rec", "on"); btn.textContent = "■ Stop";
     note("say any sentence, up to 6 s");
     prog.start(MAX_REC, "recording", true);
-    const timer = setTimeout(() => mr && mr.stop(), MAX_REC * 1000);
+    timer = setTimeout(() => mr && mr.stop(), MAX_REC * 1000);
     // stop by itself after about a second of quiet, once you have spoken: the take is as long as your speech
-    const ac = audio(); ac.resume(); const an = ac.createAnalyser(); an.fftSize = 2048;
-    ac.createMediaStreamSource(stream).connect(an);
-    const buf = new Float32Array(an.fftSize); let heard = false, peak = 0, quiet = 0, last = performance.now();
+    const fb = new Float32Array(an.fftSize); let heard = false, peak = 0, quiet = 0, last = performance.now();
     const watch = () => {
       if (!mr) return;
-      an.getFloatTimeDomainData(buf); let e = 0; for (const x of buf) e += x * x;
-      const rms = Math.sqrt(e / buf.length), now = performance.now(); peak = Math.max(peak, rms);
+      an.getFloatTimeDomainData(fb); let en = 0; for (const x of fb) en += x * x;
+      const rms = Math.sqrt(en / fb.length), now = performance.now(); peak = Math.max(peak, rms);
       if (rms > 0.03) heard = true;
       quiet = heard && rms < Math.max(0.01, peak * 0.12) ? quiet + now - last : 0; last = now;
       if (quiet > 1100) return mr.stop();
@@ -422,15 +433,26 @@
     watch();
   };
   // a take (your recording, or a sample voice) goes to the server and starts the path
+  // the server wants 24 kHz mono: the browser resamples; if it can't (older Safari), a plain interpolation does
+  async function to24k(raw) {
+    if (raw.sampleRate === 24000) return raw.getChannelData(0);
+    try {
+      const off = new OfflineAudioContext(1, Math.ceil(raw.duration * 24000), 24000);
+      const src = off.createBufferSource(); src.buffer = raw; src.connect(off.destination); src.start();
+      return (await off.startRendering()).getChannelData(0);
+    } catch {
+      const x = raw.getChannelData(0), r = raw.sampleRate / 24000, y = new Float32Array(Math.floor(x.length / r));
+      for (let i = 0; i < y.length; i++) { const t = i * r, j = Math.floor(t), f = t - j; y[i] = x[j] * (1 - f) + (x[j + 1] || 0) * f; }
+      return y;
+    }
+  }
   async function submit(getRaw, s, sample = null) {
     const btn = $("record"); btn.disabled = true; $("sample").hidden = true; btn.textContent = "Mimi is listening…";
     note(""); prog.start(10, "Mimi is writing you down");
     try {
       await waves();
       const raw = await getRaw();
-      const off = new OfflineAudioContext(1, Math.ceil(raw.duration * 24000), 24000);
-      const src = off.createBufferSource(); src.buffer = raw; src.connect(off.destination); src.start();
-      const pcm = (await off.startRendering()).getChannelData(0);
+      const pcm = await to24k(raw);
       let res;
       for (let tries = 0; tries < 12; tries++) {                // 503 while the server is still loading Mimi
         res = await fetch(`${SERVER}/api/voice?s=${s}`, { method: "POST", body: pcm.buffer });
@@ -448,7 +470,10 @@
       render(); guide(1);
     } catch (e) {
       prog.stop(); btn.textContent = "● Record your voice"; btn.classList.add("rec"); $("sample").hidden = false;
-      note(e.message === "silent" ? "that was silent – check the microphone and try again" : "the Mimi server did not answer – try again in a minute");
+      note(e.message === "silent" ? `that was silent – check the microphone and try again (${lastTake})`
+        : e.name === "TypeError" ? "the Mimi server did not answer – try again in a minute"
+        : /^\d+$/.test(e.message) ? `the Mimi server answered with an error (${e.message}) – try again`
+        : `the recording could not be read (${e.name}: ${e.message}) – try again, or the sample voice`);
     }
     btn.disabled = false;
   }
