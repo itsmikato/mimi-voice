@@ -136,7 +136,12 @@ class Painting:
         return base64.b64encode(q.ravel().tobytes()).decode()
 
 
-FRENCH = "Avec une poignée de nombres, ma voix sait aussi parler français."   # block 2's second step, and painting/french.py
+# block 2 after the English sentence: the same voice in other languages (Pocket TTS model, fixed sentence);
+# painting/languages.py makes the twelve voices' files from the same sentences
+LANGS = {
+    "fr": ("french", "Avec une poignée de nombres, ma voix sait aussi parler français."),
+    "es": ("spanish", "Con un puñado de números, mi voz también sabe hablar español."),
+}
 
 
 class Cloner:
@@ -147,13 +152,15 @@ class Cloner:
             from pocket_tts import TTSModel
             self.tts = TTSModel.load_model()
             self.ok = bool(getattr(self.tts, "has_voice_cloning", False))
-            try: self.fr = TTSModel.load_model(language="french")      # the same voice in French
-            except Exception as e: print("no French:", e, flush=True); self.fr = None
+            self.langs = {}
+            for k, (name, _) in LANGS.items():
+                try: self.langs[k] = TTSModel.load_model(language=name)
+                except Exception as e: print("no", name, e, flush=True)
         except Exception as e:
-            print("no cloning:", e, flush=True); self.tts, self.ok = None, False
+            print("no cloning:", e, flush=True); self.tts, self.ok, self.langs = None, False, {}
 
-    def say(self, x, text, seed=0, french=False):
-        torch.manual_seed(seed); m = self.fr if french else self.tts
+    def say(self, x, text, seed=0, lang=None):
+        torch.manual_seed(seed); m = self.langs[lang] if lang else self.tts
         state = m.get_state_for_audio_prompt(torch.tensor(x, dtype=torch.float32)[None])
         return m.generate_audio(state, text).numpy().astype(np.float32)
 

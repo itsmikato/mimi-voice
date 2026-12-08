@@ -65,7 +65,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         u = urlparse(self.path); q = {k: v[0] for k, v in parse_qs(u.query).items()}
-        if u.path in ("/", "/api/ping"): return self.send({"ready": P is not None, "clone": bool(C and C.ok), "french": bool(C and C.ok and C.fr), "threads": torch.get_num_threads(), "host": os.cpu_count()})
+        if u.path in ("/", "/api/ping"): return self.send({"ready": P is not None, "clone": bool(C and C.ok), "langs": sorted(C.langs) if C and C.ok else [], "threads": torch.get_num_threads(), "host": os.cpu_count()})
         rec = KEPT.get(q.get("id", ""))
         if u.path in ("/api/sketch", "/api/audio") and not rec: return self.send({"error": "gone"}, code=404)
         if u.path == "/api/sketch":
@@ -105,13 +105,13 @@ class Handler(BaseHTTPRequestHandler):
         rec = KEPT.get(q.get("id", ""))
         if not rec or rec.get("clone"): return self.send({"error": "gone"}, code=404)
         if not (C and C.ok): return self.send({"error": "no cloning"}, code=503)
-        fr = q.get("lang") == "fr"
-        if fr and not C.fr: return self.send({"error": "no french"}, code=503)
+        lang = q.get("lang") or None                       # another language: one fixed sentence, listen only
+        if lang and lang not in C.langs: return self.send({"error": "language"}, code=400 if lang not in V.LANGS else 503)
         s = int(q.get("s", "0"))
         if not 0 <= s < len(P.sentences): return self.send({"error": "sentence"}, code=400)
-        if fr and q.get("paint") != "0": return self.send({"error": "listen only"}, code=400)
+        if lang and q.get("paint") != "0": return self.send({"error": "listen only"}, code=400)
         with LOCK:
-            y = C.say(rec["x"], V.FRENCH if fr else P.sentences[s], seed=s, french=fr)
+            y = C.say(rec["x"], V.LANGS[lang][1] if lang else P.sentences[s], seed=s, lang=lang)
             if q.get("paint") == "0":                      # only to listen (at any layers): Mimi's numbers, no painting
                 x = V.clean(y); forget(); i = uuid.uuid4().hex
                 KEPT[i] = {"x": x, "codes": M.encode(x), "t": time.time(), "sketch": None, "clone": True}

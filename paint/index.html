@@ -120,8 +120,8 @@
     <div class="fader" id="sayfader"><span class="mono">layers</span>
       <div><input type="range" id="sayn" min="1" max="32" value="32"><div class="ticks"><span style="left:calc(0/31*(100% - 30px) + 15px)">1</span><span class="t-narrow-hide" style="left:calc(1/31*(100% - 30px) + 15px)">2</span><span style="left:calc(7/31*(100% - 30px) + 15px)">8</span><span style="left:calc(15/31*(100% - 30px) + 15px)">16</span><span style="left:calc(31/31*(100% - 30px) + 15px)">32</span></div></div></div>
     <div id="saylist" class="saylist"></div>
-    <p class="gist" style="margin-top:22px">Mimi’s numbers don’t know which language they carry. So the same voice can speak French: Pocket TTS’s French model writes the moments, Mimi turns them into sound.</p>
-    <div id="sayfr" class="saylist" style="margin-top:8px"></div>
+    <p class="gist" style="margin-top:22px">Mimi’s numbers don’t know which language they carry. So the same voice can speak French and Spanish: Pocket TTS’s model for that language writes the moments, Mimi turns them into sound.</p>
+    <div id="saylangs" class="saylist" style="margin-top:8px"></div>
   </section>
 
   <h2>What just happened</h2>
@@ -137,8 +137,8 @@
   <h2>And your clone?</h2>
   <p>It works the same way. Kyutai’s Pocket TTS listens to your recording, then writes Mimi’s moments for
     a sentence you never said, 12.5 a second, and a version of Mimi’s decoder turns them into sound. None of your
-    recording is copied – your voice is written again from scratch. The French works because Mimi’s 32 layers
-    are the same for every language; only the model that writes them has to learn French.</p>
+    recording is copied – your voice is written again from scratch. French and Spanish work because Mimi’s
+    32 layers are the same for every language; only the model that writes them has to learn the language.</p>
   <h2>Who is speaking?</h2>
   <p>The caption barely knows: from a single 80 ms moment of caption, a guess at which of twelve voices is speaking
     is right 10% of the time – a blind guess gets 8%. With the whole sketch it reaches 40%.</p>
@@ -157,6 +157,6 @@
     <a href="https://arxiv.org/abs/2410.00037">Moshi</a>); this page lets you see and hear it. Mimi by
     <a href="https://github.com/kyutai-labs/moshi">Kyutai</a>, CC BY 4.0. Made by Michael Kittel.</details>
 </main>
-<script src="paint.js?v=2026-12-09j"></script>
+<script src="paint.js?v=2026-12-09l"></script>
 </body>
 </html>

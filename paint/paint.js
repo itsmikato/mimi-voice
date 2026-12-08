@@ -414,7 +414,13 @@
       n.onaudioprocess = (e) => push(new Float32Array(e.inputBuffer.getChannelData(0))); return n;
     }
   }
-  const session = (t) => { try { if (navigator.audioSession) navigator.audioSession.type = t; } catch {} }; const MAX_REC = 6;              // seconds: the sentences take 2–4 s to read
+  // Safari needs the "play-and-record" audio session to record once the page has played sound. On the iPhone it is set
+  // only while recording (otherwise sound comes out of the earpiece). On the Mac, switching it as a take starts made Safari
+  // rebuild its audio mid-take – a gap and a jump in level – so there it is set once, before any sound, and kept.
+  const MAC_SAFARI = !!navigator.audioSession && navigator.maxTouchPoints === 0;
+  const setSession = (t) => { try { navigator.audioSession.type = t; } catch {} };
+  if (MAC_SAFARI) setSession("play-and-record");
+  const session = (t) => { if (navigator.audioSession && !MAC_SAFARI) setSession(t); }; const MAX_REC = 6;              // seconds: the sentences take 2–4 s to read
   $("record").onclick = async () => {
     if (mr) return mr.stop();
     if (asking) return;                                          // Safari refuses a second request while it asks
@@ -542,9 +548,13 @@
   }
   // the clone is made once per sentence; the server then decodes it from any number of Mimi's layers
   const cloneIds = new Map();
-  const EN = 3, FR = "fr";                                     // the English sentence: "A voice can be packed into a handful of numbers."
+  const EN = 3;                                                // the English sentence: "A voice can be packed into a handful of numbers."
+  const LANGS = {                                              // then the same voice in other languages (space/voice.py LANGS)
+    fr: ["French", "Avec une poignée de nombres, ma voix sait aussi parler français.", "With a handful of numbers, my voice can speak French too."],
+    es: ["Spanish", "Con un puñado de números, mi voz también sabe hablar español.", "With a handful of numbers, my voice can speak Spanish too."],
+  };
   function cloneId(s) {
-    const k = `${lastId}-${s}`, q = s === FR ? `s=0&lang=fr` : `s=${s}`;
+    const k = `${lastId}-${s}`, q = LANGS[s] ? `s=0&lang=${s}` : `s=${s}`;
     if (!cloneIds.has(k)) cloneIds.set(k, fetch(`${SERVER}/api/clone?id=${lastId}&${q}&paint=0`, { method: "POST" })
       .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((o) => o.id)
       .catch((e) => { cloneIds.delete(k); throw e; }));
@@ -563,8 +573,8 @@
     lastSay = s;
     const n = sayN(), v = $("sayv").value, key = v === "clone" ? `clone-${lastId}-${s}-${n}` : `${v}-${s}-${fileStop(n)}`, st = row.querySelector(".st");
     if (!sayCache.has(key)) sayCache.set(key, v === "clone" ? cloneAudio(s, n)
-      : fetch(`data/audio/${s === FR ? "fr" : s}-${v}-${fileStop(n)}.m4a`).then((r) => r.arrayBuffer()).then((b) => audio().decodeAudioData(b)));
-    st.textContent = v === "clone" ? (cloneIds.has(`${lastId}-${s}`) ? "Mimi is decoding…" : s === FR ? "Pocket TTS is speaking French as you…" : "Pocket TTS is speaking as you…") : "…";
+      : fetch(`data/audio/${s}-${v}-${fileStop(n)}.m4a`).then((r) => r.arrayBuffer()).then((b) => audio().decodeAudioData(b)));
+    st.textContent = v === "clone" ? (cloneIds.has(`${lastId}-${s}`) ? "Mimi is decoding…" : LANGS[s] ? `Pocket TTS is speaking ${LANGS[s][0]} as you…` : "Pocket TTS is speaking as you…") : "…";
     let b; try { b = await sayCache.get(key); } catch { sayCache.delete(key); st.textContent = "no answer – try again"; return; }
     st.textContent = "";
     const src = audio().createBufferSource(); src.buffer = b; out(audio(), src, n); src.start();
@@ -573,9 +583,9 @@
     if ((v === "clone" || fromSample) && step === 4) guide(5);
   }
   const sayRows = {};
-  [[EN, "saylist", D.sentences[EN]], [FR, "sayfr", "Avec une poignée de nombres, ma voix sait aussi parler français.", "With a handful of numbers, my voice can speak French too."]].forEach(([s, box, t, en]) => {
+  [[EN, "saylist", D.sentences[EN]], ...Object.entries(LANGS).map(([k, [, t, en]]) => [k, "saylangs", t, en])].forEach(([s, box, t, en]) => {
     const row = document.createElement("button"); row.className = "sayrow";
-    row.innerHTML = `<span class="sp">▶\uFE0E</span><span class="tx" ${s === FR ? 'lang="fr"' : ""}>“${t}”${en ? `<small>${en}</small>` : ""}</span><span class="st mono"></span>`;
+    row.innerHTML = `<span class="sp">▶\uFE0E</span><span class="tx" ${LANGS[s] ? `lang="${s}"` : ""}>“${t}”${en ? `<small>${en}</small>` : ""}</span><span class="st mono"></span>`;
     row.onclick = () => say(s); $(box).append(row); sayRows[s] = row;
   });
   $("sayv").onchange = stopSay;
