@@ -390,6 +390,24 @@
   // Recording keeps the microphone's raw samples (Web Audio), with no MediaRecorder file in between: Safari's
   // recorded files don't always decode back, and raw samples are what the server wants anyway.
   let mr = null, lastTake = "", asking = false;
+  // the samples come from an AudioWorklet (its own audio thread, so drawing the page never drops any);
+  // older browsers fall back to a ScriptProcessor
+  const TAP = `registerProcessor("tap", class extends AudioWorkletProcessor {
+    process(i) { const c = i[0] && i[0][0]; if (c) this.port.postMessage(c.slice(0)); return true; } });`;
+  let tapReady = null;
+  async function tapNode(ac, push) {
+    try {
+      if (!ac.audioWorklet) throw 0;
+      tapReady = tapReady || ac.audioWorklet.addModule(URL.createObjectURL(new Blob([TAP], { type: "application/javascript" })));
+      await tapReady;
+      const n = new AudioWorkletNode(ac, "tap", { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1, channelCountMode: "explicit" });
+      n.port.onmessage = (e) => push(e.data); return n;
+    } catch {
+      tapReady = null;
+      const n = ac.createScriptProcessor(4096, 1, 1);
+      n.onaudioprocess = (e) => push(new Float32Array(e.inputBuffer.getChannelData(0))); return n;
+    }
+  }
   const session = (t) => { try { if (navigator.audioSession) navigator.audioSession.type = t; } catch {} }; const MAX_REC = 6;              // seconds: the sentences take 2–4 s to read
   $("record").onclick = async () => {
     if (mr) return mr.stop();
@@ -399,7 +417,7 @@
     session("play-and-record");                                  // Safari: a page that has played sound is set to playback only
     note("allow the microphone when your browser asks");
     const md = navigator.mediaDevices;
-    try { stream = await md.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true } }); }
+    try { stream = await md.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); }   // no auto gain: Safari's jumps mid-sentence; the server evens the level
     catch (err) {
       if (err && err.name !== "NotAllowedError") try { stream = await md.getUserMedia({ audio: true }); } catch (e2) { err = e2; }   // once more, plainly
       if (!stream) { asking = false; session("auto"); prog.stop(); return note(err && err.name === "NotAllowedError" ? "no microphone allowed – allow it in the browser's settings for this site and try again"
@@ -408,9 +426,9 @@
     asking = false;
     await ac.resume();
     const s = S.s, btn = $("record"), chunks = [], src = ac.createMediaStreamSource(stream);
-    const tap = ac.createScriptProcessor(4096, 1, 1), mute = ac.createGain(); mute.gain.value = 0;
-    tap.onaudioprocess = (e) => { if (mr) chunks.push(new Float32Array(e.inputBuffer.getChannelData(0))); };
+    const tap = await tapNode(ac, (d) => { if (mr) chunks.push(d); }), mute = ac.createGain(); mute.gain.value = 0;
     src.connect(tap); tap.connect(mute); mute.connect(ac.destination);   // a processor only runs when connected through
+    const t0 = performance.now();
     const an = ac.createAnalyser(); an.fftSize = 2048; src.connect(an);
     let timer = 0;
     mr = { stop() {
@@ -420,7 +438,7 @@
       const n = chunks.reduce((a, c) => a + c.length, 0), buf = ac.createBuffer(1, Math.max(1, n), ac.sampleRate);
       const d = buf.getChannelData(0); let o = 0; for (const c of chunks) { d.set(c, o); o += c.length; }
       let pk = 0; for (let i = 0; i < d.length; i += 7) pk = Math.max(pk, Math.abs(d[i]));
-      lastTake = `peak ${pk.toFixed(3)} · ${(n / ac.sampleRate).toFixed(1)} s at ${ac.sampleRate} Hz · audio ${ac.state}`;
+      lastTake = `peak ${pk.toFixed(3)} · ${(n / ac.sampleRate).toFixed(1)} of ${((performance.now() - t0) / 1000).toFixed(1)} s at ${ac.sampleRate} Hz · audio ${ac.state}`;
       submit(async () => buf, s);
     } };
     btn.classList.add("rec", "on"); btn.textContent = "■ Stop";
@@ -433,7 +451,7 @@
       if (!mr) return;
       an.getFloatTimeDomainData(fb); let en = 0; for (const x of fb) en += x * x;
       const rms = Math.sqrt(en / fb.length), now = performance.now(); peak = Math.max(peak, rms);
-      if (rms > 0.03) heard = true;
+      if (rms > 0.015) heard = true;                          // (no auto gain: quieter input)
       quiet = heard && rms < Math.max(0.01, peak * 0.12) ? quiet + now - last : 0; last = now;
       if (quiet > 1100) return mr.stop();
       requestAnimationFrame(watch);
