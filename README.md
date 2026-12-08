@@ -46,3 +46,8 @@ Mimi and Pocket TTS by [Kyutai](https://kyutai.org) (Mimi weights CC BY 4.0). Th
 voices and are AI-generated. The `alphabet/` clips are from [LibriSpeech](https://www.openslr.org/12) (CC BY 4.0). That layer 1 carries the words and the rest the voice is known
 ([SpeechTokenizer](https://arxiv.org/abs/2308.16692), [Moshi](https://arxiv.org/abs/2410.00037)); this page lets
 you see and hear it with your own voice. Made by Michael Kittel; an independent study, not affiliated with Kyutai.
+
+## Licence
+
+The code is under the [MIT licence](LICENSE). Not covered by it: the fonts in `fonts/` (SIL Open Font Licence, files
+alongside), Mimi's weights (CC BY 4.0, Kyutai), Pocket TTS (Kyutai's terms) and the LibriSpeech clips (CC BY 4.0).
