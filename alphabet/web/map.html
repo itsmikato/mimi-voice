@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mimi's alphabet – a map of the sounds in its first layer</title>
+<link rel="stylesheet" href="common.css">
+<style>
+  #map { display: block; width: 100%; height: 620px; cursor: crosshair; touch-action: none; }
+  .bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 12px; }
+  #find { font: 15px "Inter", sans-serif; padding: 7px 14px; border-radius: 99px; border: 1.5px solid var(--ink); width: 230px; color: var(--ink); }
+  #info { position: absolute; top: 74px; right: 22px; width: 280px; background: rgba(255,255,255,.94); border: 1px solid var(--line);
+          border-radius: 12px; padding: 14px 16px; pointer-events: none; }
+  #info h3 { font: 600 20px "Inter", sans-serif; letter-spacing: -.01em; }
+  #info .bars { margin-top: 10px; }
+  .who { display: flex; gap: 6px; margin-top: 10px; }
+  .who i { flex: 1; height: 6px; border-radius: 3px; background: var(--line); }
+  .who i.on { background: var(--accent); }
+  @media (max-width: 900px) { #info { position: static; width: auto; margin-top: 12px; } #map { height: 460px; } }
+  #layers { display: grid; grid-template-columns: 70px 1fr 50px; gap: 6px 12px; align-items: center; font: 13px "Inter", sans-serif; margin-top: 12px; }
+  #layers i { display: block; height: 10px; border-radius: 5px; background: var(--ink); }
+  #layers i.base { background: rgba(29,31,79,.2); height: 4px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="kicker">idea A · <a href="index.html">mimi's alphabet</a></div>
+  <h1>Mimi's alphabet</h1>
+  <p class="lede">Every Kyutai voice model speaks in Mimi tokens. The first of Mimi's 32 layers picks one of 2,048 entries every 80 ms –
+    and it was trained to care about <em>what</em> is said, not who says it. I ran five hours of audiobooks through it and
+    listened to what each entry stands for. Here is every entry, placed so that entries that sound alike sit together.</p>
+  <p class="sub" style="margin-top:12px">Click a dot to hear four different people – the same token each time.</p>
+
+  <section class="wide panel" style="position:relative">
+    <div class="bar">
+      <input id="find" placeholder="find a sound: s, m, “she”…" autocomplete="off">
+      <span id="count" class="mono"></span>
+      <span class="key" id="legend" style="margin-left:auto"></span>
+    </div>
+    <canvas id="map" aria-label="Map of Mimi's first-layer tokens"></canvas>
+    <div id="info" hidden></div>
+  </section>
+
+  <h2>Not letters – pieces of sound</h2>
+  <p>Some entries are almost pure: one sound, whoever speaks. Many are blends – the end of one sound and the start of the
+    next – because 80 ms is often longer than a single sound. Researchers who lined Mimi up with phonetic transcripts found
+    the same: its tokens stand for sub-sounds, single sounds and runs of up to four.</p>
+
+  <h2>Only the first layer knows the sounds</h2>
+  <p class="sub">How much a token tells you about the speech sound (0 = nothing, 1 = everything), per layer. Grey: the same tokens shuffled.</p>
+  <div id="layers"></div>
+
+  <p class="note" id="credits"></p>
+</main>
+<script src="common.js"></script>
+<script>
+(async () => {
+  const D = await Alpha.load(), C = D.classes, T = D.tokens;
+  const cv = document.getElementById("map"), info = document.getElementById("info"), find = document.getElementById("find");
+  Alpha.legend(document.getElementById("legend"), C);
+  const maxN = Math.max(...T.map((t) => t.n));
+  let hover = null, active = null, lit = null, view = null;
+  const med = (a) => a.sort((p, q) => p - q)[a.length >> 1];
+  const groups = new Map();
+  { const by = new Map(); for (const t of T) if (t.top[0] && t.top[0][1] > 0.45 && t.cls[5] < 0.5) (by.get(t.top[0][0]) || by.set(t.top[0][0], []).get(t.top[0][0])).push(t);
+    for (const [p, ts] of by) if (ts.length >= 10) groups.set(p, { x: med(ts.map((t) => t.x)), y: med(ts.map((t) => t.y)) }); }
+
+  function layout() {
+    const w = cv.clientWidth, h = cv.clientHeight, pad = 18;
+    const side = w > 900 ? 300 : 0;
+    view = { w, h, X: (x) => pad + x * (w - 2 * pad - side), Y: (y) => pad + y * (h - 2 * pad) };
+  }
+  const radius = (t) => 2.2 + 7 * Math.sqrt(t.n / maxN);
+  function draw() {
+    const dpr = devicePixelRatio || 1; layout();
+    cv.width = view.w * dpr; cv.height = view.h * dpr;
+    const g = cv.getContext("2d"); g.scale(dpr, dpr);
+    for (const t of T) {
+      const dim = lit && !lit.has(t.id);
+      g.fillStyle = Alpha.color(t, C, dim ? 0.12 : 0.85);
+      g.beginPath(); g.arc(view.X(t.x), view.Y(t.y), radius(t), 0, 7); g.fill();
+    }
+    // a label on each cluster: the sound most tokens there stand for (median position)
+    if (!lit) {
+      g.font = "600 13px Inter, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+      for (const [p, xs] of groups) {
+        const x = view.X(xs.x), y = view.Y(xs.y);
+        g.fillStyle = "rgba(255,255,255,.85)"; const w = g.measureText(`/${p}/`).width + 10; g.fillRect(x - w / 2, y - 9, w, 18);
+        g.fillStyle = "#1d1f4f"; g.fillText(`/${p}/`, x, y);
+      }
+    }
+    for (const t of [hover, active]) if (t) {
+      g.strokeStyle = "#1d1f4f"; g.lineWidth = 2; g.beginPath(); g.arc(view.X(t.x), view.Y(t.y), radius(t) + 4, 0, 7); g.stroke();
+    }
+  }
+  function nearest(e) {
+    const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; let best = null, bd = 400;
+    for (const t of T) { const d = (view.X(t.x) - x) ** 2 + (view.Y(t.y) - y) ** 2; if (d < bd && (!lit || lit.has(t.id))) { bd = d; best = t; } }
+    return best;
+  }
+  function show(t, clip = -1) {
+    if (!t) { info.hidden = true; return; }
+    info.hidden = false;
+    info.innerHTML = `<div class="mono">token #${t.id} · heard ${t.n.toLocaleString()} times</div><h3>${t.top[0] ? "/" + t.top.slice(0, 2).map((p) => p[0]).join("/ + /") + "/" : "silence"}</h3>
+      ${Alpha.bars(t)}<div class="who">${t.clips.map((_, i) => `<i class="${i === clip ? "on" : ""}"></i>`).join("")}</div>
+      <div class="mono" style="margin-top:6px">${t.clips.length} speakers</div>`;
+  }
+  cv.addEventListener("pointermove", (e) => { const t = nearest(e); if (t !== hover) { hover = t; show(hover || active); draw(); } });
+  cv.addEventListener("pointerleave", () => { hover = null; show(active); draw(); });
+  cv.addEventListener("click", async (e) => {
+    const t = nearest(e); if (!t) return; active = t; draw(); show(t);
+    await Alpha.play(t, D.clipSeconds, { onClip: (i) => { if (active === t && (!hover || hover === t)) show(t, i); } });
+  });
+  find.addEventListener("input", () => {
+    const q = find.value.trim().replace(/[\/“”"]/g, "").toLowerCase();
+    if (!q) { lit = null; document.getElementById("count").textContent = ""; return draw(); }
+    lit = new Set(T.filter((t) => t.top[0] && t.top[0][1] > 0.35 && (t.top[0][0] === q || t.top[0][2] === q)).map((t) => t.id));
+    document.getElementById("count").textContent = `${lit.size} tokens mostly sound like that`;
+    draw();
+  });
+  addEventListener("resize", draw); draw();
+
+  const L = D.stats.layers;
+  document.getElementById("layers").innerHTML = L.map((l) => `<span>layer ${l.layer}</span><span><i style="width:${l.pnmi * 100}%"></i><i class="base" style="width:${l.shuffled * 100}%;margin-top:3px"></i></span><span class="mono">${l.pnmi.toFixed(2)}</span>`).join("");
+  document.getElementById("credits").innerHTML = `${D.stats.tokensShown} of Mimi's 2,048 first-layer entries are shown (those heard at least 12 times) –
+    from ${D.stats.hours} hours of LibriSpeech (dev-clean, ${D.stats.speakers} speakers, CC BY 4.0). Sounds labelled with
+    wav2vec2 (espeak phonemes). Mimi by <a href="https://github.com/kyutai-labs/moshi">Kyutai</a>, CC BY 4.0. An independent study by Michael Kittel.`;
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A voice in 32 layers – inside Kyutai’s Mimi codec</title>
+<meta name="description" content="Mimi packs a voice into 32 layers of tokens. Mix them like tracks on a desk and hear what each layer holds.">
+<style>
+  @font-face { font-family: "Garamond"; src: url("fonts/eb-garamond-latin-variable.woff2") format("woff2"); font-weight: 400 600; }
+  @font-face { font-family: "Garamond"; src: url("fonts/eb-garamond-italic-latin.woff2") format("woff2"); font-style: italic; }
+  @font-face { font-family: "Mono"; src: url("fonts/dm-mono-latin.woff2") format("woff2"); }
+  @font-face { font-family: "Inter"; src: url("fonts/inter-display-latin-variable.woff2") format("woff2"); font-weight: 400 600; }
+
+  :root { --ink: #1d1f4f; --line: rgba(29,31,79,.16); --soft: rgba(29,31,79,.6); --accent: #f0645a; --lav: #a99af0; --cyan: #62c4e6; --peach: #f6a04d; }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: #fff; color: var(--ink); font: 19px/1.5 "Garamond", Georgia, serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 72px 24px 96px; }
+  .kicker { font: 12px/1 "Mono", monospace; letter-spacing: .04em; color: var(--soft); }
+  h1 { font: 600 44px/1.05 "Inter", sans-serif; letter-spacing: -.02em; margin-top: 14px; }
+  .lede { margin-top: 18px; max-width: 34em; }
+  h2 { font: 600 15px/1 "Inter", sans-serif; letter-spacing: .02em; margin: 64px 0 6px; }
+  .sub { color: var(--soft); font-style: italic; margin-bottom: 18px; }
+  .small { font-size: 15px; }
+
+  /* the desk breaks out of the text column */
+  #desk { position: relative; left: 50%; width: min(1180px, 100vw - 32px); transform: translateX(-50%);
+          margin: 34px 0 10px; padding: 22px 24px 20px; border: 1px solid var(--line); border-radius: 14px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .pill { font: 600 13px "Inter", sans-serif; padding: 6px 14px; border-radius: 99px; border: 1.5px solid var(--ink);
+          background: #fff; color: var(--ink); cursor: pointer; }
+  .pill.on { background: var(--ink); color: #fff; }
+  .pill.rec { border-color: var(--accent); color: var(--accent); }
+  .pill.rec.on { background: var(--accent); color: #fff; }
+  .pill[hidden] { display: none; }
+  .note-src { font: 12px "Mono", monospace; color: var(--soft); }
+  #play { width: 52px; height: 52px; border-radius: 50%; border: 1.5px solid var(--ink); background: #fff; cursor: pointer;
+          display: grid; place-items: center; flex: none; }
+  #play svg { width: 18px; height: 18px; }
+  #score { display: block; width: 100%; height: 360px; margin-top: 16px; touch-action: none; cursor: pointer; }
+  .controls { display: grid; grid-template-columns: auto 1fr auto; gap: 18px; align-items: center; margin-top: 14px; }
+  .fader { display: flex; align-items: center; gap: 12px; font: 12px "Mono", monospace; }
+  .fader input { width: 100%; accent-color: var(--ink); }
+  #layers-n { font: 600 28px/1 "Inter", sans-serif; letter-spacing: -.02em; min-width: 2ch; text-align: right; }
+  .readout { font: 12px/1.5 "Mono", monospace; color: var(--soft); text-align: right; }
+  .readout b { color: var(--ink); font-weight: 400; }
+  .toggles { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; align-items: center; }
+  .hint { font: 12px "Mono", monospace; color: var(--soft); margin-left: auto; }
+
+  #sizes { width: 100%; border-collapse: collapse; font-size: 16px; margin-top: 8px; }
+  #sizes td { padding: 7px 0; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  #sizes td:last-child { text-align: right; font: 12px "Mono", monospace; }
+  #sizes .meter { width: 45%; }
+  #sizes .meter i { display: block; height: 6px; border-radius: 3px; background: var(--ink); min-width: 2px; }
+  #curve { display: block; width: 100%; height: 240px; margin-top: 10px; }
+  .key { display: flex; gap: 18px; font: 12px "Mono", monospace; margin-top: 8px; flex-wrap: wrap; }
+  .key i { display: inline-block; width: 16px; height: 3px; margin-right: 6px; vertical-align: middle; }
+  ol.steps { padding-left: 20px; font-size: 17px; margin-top: 12px; }
+  ol.steps li + li { margin-top: 6px; }
+  .try { padding-left: 20px; font-size: 17px; margin-top: 10px; }
+  .try li + li { margin-top: 6px; }
+  .try button { font: 600 12px "Inter", sans-serif; padding: 2px 10px; border-radius: 99px; border: 1px solid var(--ink);
+                background: #fff; color: var(--ink); cursor: pointer; margin-left: 4px; }
+  .note { margin-top: 56px; font-size: 15px; color: var(--soft); max-width: 38em; }
+  .note + .note { margin-top: 10px; }
+  .note a, main a { color: var(--ink); }
+  /* the explainer breaks out of the column like the desk */
+  .explainer { margin: 14px 0 0; }
+  #explainer { position: relative; left: 50%; width: min(1180px, 100vw - 32px); transform: translateX(-50%); margin: 8px 0 6px; }
+  #explainer svg { width: 100%; height: auto; display: block; border-radius: 12px; }
+  .qname { font: 600 12.5px "Inter", sans-serif; fill: var(--ink); }
+  .qsize, .qlabel { font: 11px "Mono", monospace; fill: rgba(29,31,79,.7); }
+  .qlabel.light { fill: rgba(248,238,228,.75); }
+  .qstep { font: 600 11px "Inter", sans-serif; fill: var(--ink); }
+  .explainer-controls { display: flex; gap: 6px; align-items: center; margin-top: 12px; font: 12px "Mono", monospace; color: var(--soft); flex-wrap: wrap; }
+  #explainer-n button { font: 600 13px "Inter", sans-serif; padding: 5px 12px; border-radius: 99px; border: 1.5px solid var(--ink);
+    background: #fff; color: var(--ink); cursor: pointer; }
+  #explainer-n button.on { background: var(--ink); color: #fff; }
+  @media (max-width: 640px) {
+    h1 { font-size: 34px; }
+    #desk { padding: 16px 12px; }
+    #score { height: 300px; }
+    .controls { grid-template-columns: 1fr; }
+    .readout { text-align: left; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <div class="kicker">mimi · kyutai · part 2 of 2 · <a href="paint/">part 1: how few numbers make your voice?</a></div>
+  <h1>A voice in 32 layers</h1>
+  <p class="lede">Every Kyutai voice model – Moshi, Hibiki, their text-to-speech – never touches sound directly. It reads
+    and writes <em>tokens</em> from Mimi, a codec that turns each 80 ms of audio into a stack of up to 32 numbers.
+    I wanted to know what each of those layers holds, so I built a mixing desk for them.</p>
+  <p class="sub small">A token is one entry from a dictionary of 2,048 short sound shapes. One column below is 80 ms; one row is one layer.</p>
+
+  <section id="desk" aria-label="Mimi mixing desk">
+    <div class="bar">
+      <button id="play" aria-label="Play"></button>
+      <span id="sources" class="bar"></span>
+      <button id="record" class="pill rec" hidden>● Your voice</button>
+      <span id="src-note" class="note-src"></span>
+    </div>
+    <canvas id="score" aria-label="Token score: 32 layers over time"></canvas>
+    <div class="controls">
+      <span id="layers-n">8</span>
+      <label class="fader">layers&nbsp;<input id="fader" type="range" min="1" max="32" value="8" aria-label="Number of layers"></label>
+      <div class="readout" id="readout"></div>
+    </div>
+    <div class="toggles">
+      <button class="pill" id="meaning">Meaning layer: on</button>
+      <button class="pill" id="orig">Hold for the original</button>
+      <span class="hint" id="soloHint">click a row to hear only that layer · click again to go back</span>
+    </div>
+  </section>
+
+  <h2>Things to try</h2>
+  <ul class="try">
+    <li>Pull the fader to <b>1</b>. <button data-go="p1">go</button> One number per 80 ms – and the words are still there.</li>
+    <li>Now switch the <b>meaning layer off</b> and keep the other 31. <button data-go="n32">go</button> On the spectrum this is almost as close as all 32 – listen for what the caption added.</li>
+    <li>Solo <b>layer 1</b>, then <b>layer 20</b>. <button data-go="s1">1</button><button data-go="s20">20</button> The first is the whole caption; the twentieth is one small correction to the sketch.</li>
+  </ul>
+
+  <h2>How Mimi packs a voice</h2>
+  <p class="sub">Every 80 ms Mimi writes down two things: a caption of what is said, and a sketch of how it sounds that every layer makes finer. The diagram follows the desk.</p>
+  <figure class="explainer">
+    <div id="explainer"></div>
+    <div class="explainer-controls"><span>Layers:&nbsp;</span><span id="explainer-n"></span></div>
+  </figure>
+  <ol class="steps">
+    <li><b>Listen.</b> An encoder hears 80 ms of sound and sums it up as one point.</li>
+    <li><b>Caption it.</b> Layer 1 looks at that point in a space of its own and picks the closest of 2,048 entries.
+      It was trained to agree with a speech model, so it captures <i>what is being said</i> – the meaning layer.</li>
+    <li><b>Sketch it, finer and finer.</b> At the same time, layers 2–32 describe the same point in a second space:
+      layer 2 picks a rough position, layer 3 names what layer 2 missed, and so on. That is why the first few of them matter most.</li>
+    <li><b>Add and unpack.</b> The caption and the sketch are added together, and a decoder turns them back into 24,000 samples per second.</li>
+  </ol>
+
+  <p class="small" style="margin-top:14px"><b>Why two?</b> One set of entries can’t be best at both understanding speech and
+    rebuilding it. Kyutai found that asking one chain to do both made the sound worse, so Mimi keeps the caption and the sketch side by side
+    (<a href="https://arxiv.org/abs/2410.00037">Moshi paper</a>, “split RVQ”).</p>
+
+  <h2>What each layer costs</h2>
+  <p class="sub">Every layer adds 137.5 bits per second. Moshi talks with 8 of them – about 1.1 kbit/s.</p>
+  <table id="sizes"></table>
+
+  <h2>How much each layer adds</h2>
+  <p class="sub">Distance from the original, measured on the spectrum (lower is closer). The first few layers do almost all the work.</p>
+  <canvas id="curve"></canvas>
+  <div class="key" id="curve-key"></div>
+
+  <p class="note">Built by Michael Kittel, an independent study, not affiliated with Kyutai. Uses Kyutai’s Mimi codec
+    (weights CC BY 4.0, code from <a href="https://github.com/kyutai-labs/moshi">kyutai-labs/moshi</a>). The poem voices were made with
+    Pocket TTS and are AI-generated.</p>
+  <p class="note">Every mix here was decoded by Mimi on my laptop. In a local run the desk also records your voice and decodes any layer combination live.</p>
+</main>
+<script src="explainer.js"></script>
+<script src="desk.js?v=2026-12-04d"></script>
+</body>
+</html>

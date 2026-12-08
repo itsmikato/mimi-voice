@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Read along in Mimi – a sentence as tokens</title>
+<link rel="stylesheet" href="common.css">
+<style>
+  .list { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+  .list .pill { font-weight: 500; }
+  #text { font: italic 24px/1.35 "Garamond", serif; min-height: 2.7em; }
+  .row { display: flex; align-items: center; gap: 12px; margin-top: 18px; }
+  .row b { font: 600 12px "Inter", sans-serif; width: 84px; flex: none; }
+  .strip { display: flex; gap: 2px; flex: 1; min-width: 0; }
+  .cell { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer; }
+  .cell i { display: block; width: 100%; height: 34px; border-radius: 3px; transition: transform .08s; }
+  .cell span { font: 11px "Inter", sans-serif; height: 14px; white-space: nowrap; }
+  .cell.now i { transform: scaleY(1.35); box-shadow: 0 0 0 2px #1d1f4f; }
+  .cell.same i { box-shadow: 0 0 0 2px #f0645a; }
+  .l7 .cell i { height: 18px; cursor: default; }
+  #play { width: 52px; height: 52px; border-radius: 50%; border: 1.5px solid var(--ink); background: #fff; cursor: pointer; font-size: 18px; }
+  #side { margin-top: 18px; min-height: 120px; display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  @media (max-width: 760px) { #side { grid-template-columns: 1fr; } .cell span { font-size: 9px; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="kicker">idea B · <a href="index.html">mimi's alphabet</a></div>
+  <h1>Read along in Mimi</h1>
+  <p class="lede">This is how Kyutai's voice models read a sentence: as a row of tokens, one every 80 ms. Play a sentence and
+    follow it in Mimi's first layer – the one that cares about <em>what</em> is said. Under each token is the sound heard at
+    that moment. Click any token to hear it spoken by four other people.</p>
+
+  <section class="wide panel">
+    <div class="list" id="list"></div>
+    <div class="row"><button id="play" aria-label="Play">▶</button><div id="text"></div></div>
+    <div class="row"><b>layer 1<br><span class="mono">what is said</span></b><div class="strip" id="l1"></div></div>
+    <div class="row l7"><b>layer 7<br><span class="mono">the voice</span></b><div class="strip" id="l7"></div></div>
+    <div id="side"><div id="tok"><p class="sub">Click a token in layer 1.</p></div><div id="repeat" class="mono"></div></div>
+  </section>
+
+  <h2>Why layer 7 has no labels</h2>
+  <p>A layer-7 token says almost nothing about which sound is being spoken – it fixes small details of this one voice and
+    this one recording. A layer-1 token says a lot: hear one, and you can often guess the sound, whoever the speaker is.
+    That is the “meaning” layer Moshi listens to.</p>
+  <p class="note" id="credits"></p>
+</main>
+<script src="common.js"></script>
+<script>
+(async () => {
+  const D = await Alpha.load(), C = D.classes, S = D.sentences;
+  const $ = (id) => document.getElementById(id);
+  let cur = 0, src = null, t0 = 0, buf = null, picked = null;
+
+  // layer 7 has no labels; give each token a stable pale colour from its number
+  const l7color = (t) => `hsl(${(t * 137.5) % 360} 45% 82%)`;
+  S.forEach((s, i) => { const b = document.createElement("button"); b.className = "pill"; b.textContent = `speaker ${s.speaker}`; b.onclick = () => pick(i); $("list").append(b); });
+
+  function pick(i) {
+    stop(); cur = i; picked = null; const s = S[i];
+    [...$("list").children].forEach((b, j) => b.classList.toggle("on", j === i));
+    $("text").textContent = `“${s.text}”`;
+    $("l1").innerHTML = s.l1.map((t, f) => `<div class="cell" data-f="${f}"><i style="background:${Alpha.color(D.byId.get(t), C)}"></i><span>${s.sound[f] || ""}</span></div>`).join("");
+    $("l7").innerHTML = s.l7.map((t) => `<div class="cell"><i style="background:${l7color(t)}"></i></div>`).join("");
+    [...$("l1").children].forEach((c) => c.onclick = () => choose(+c.dataset.f));
+    const L = D.stats.layers;
+    $("repeat").innerHTML = `How much one token tells you about the sound (0 = nothing, 1 = everything),<br>measured over ${D.stats.hours} hours:<br>layer 1: <b style="color:#1d1f4f">${L[0].pnmi.toFixed(2)}</b> &nbsp; layer 7: <b style="color:#1d1f4f">${L[6].pnmi.toFixed(2)}</b>`;
+    $("tok").innerHTML = `<p class="sub">Click a token in layer 1.</p>`;
+    buf = fetch(`data/sentences/${i}.m4a`).then((r) => r.arrayBuffer()).then((b) => Alpha.audio().decodeAudioData(b));
+  }
+  async function choose(f) {
+    const s = S[cur], id = s.l1[f], tok = D.byId.get(id); picked = id;
+    [...$("l1").children].forEach((c, j) => c.classList.toggle("same", s.l1[j] === id));
+    if (!tok) { $("tok").innerHTML = `<div class="mono">token #${id}</div><p class="sub">A rare one – heard fewer than 12 times in five hours.</p>`; return; }
+    $("tok").innerHTML = `<div class="mono">token #${id} · heard ${tok.n.toLocaleString()} times · 4 other speakers</div><div style="margin-top:8px">${Alpha.bars(tok)}</div>`;
+    stop(); await Alpha.play(tok, D.clipSeconds);
+  }
+  function stop() { if (src) { try { src.stop(); } catch {} src = null; } $("play").textContent = "▶"; Alpha.stop(); }
+  $("play").onclick = async () => {
+    if (src) return stop();
+    const c = Alpha.audio(); c.resume(); const b = await buf;
+    src = c.createBufferSource(); src.buffer = b; src.connect(c.destination); src.start(); t0 = c.currentTime;
+    $("play").textContent = "■"; src.onended = () => { src = null; $("play").textContent = "▶"; mark(-1); };
+  };
+  function mark(f) { [...$("l1").children].forEach((c, j) => c.classList.toggle("now", j === f)); }
+  (function tick() { if (src) mark(Math.floor((Alpha.audio().currentTime - t0) / 0.08)); requestAnimationFrame(tick); })();
+  pick(0);
+  $("credits").innerHTML = `Sentences from LibriSpeech (dev-clean, CC BY 4.0): volunteers reading public-domain audiobooks. Sounds labelled with
+    wav2vec2 (espeak phonemes). Mimi by <a href="https://github.com/kyutai-labs/moshi">Kyutai</a>, CC BY 4.0. An independent study by Michael Kittel.`;
+})();
+</script>
+</body>
+</html>

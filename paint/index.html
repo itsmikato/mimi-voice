@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How few numbers make your voice? – Kyutai’s Mimi, with your own voice</title>
+<link rel="stylesheet" href="common.css">
+<style>
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .canvasrow { margin-top: 18px; }
+  .head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; flex-wrap: wrap; }
+  .head select { font: 600 14px "Inter", sans-serif; color: var(--ink); padding: 5px 10px; border-radius: 99px; border: 1.5px solid var(--ink); background: #fff; }
+  .head .play { width: 40px; height: 40px; border-radius: 50%; border: 1.5px solid var(--ink); background: #fff; cursor: pointer; font-size: 14px; color: var(--ink); }
+  canvas.paint { display: block; width: 100%; height: 380px; border-radius: 4px; background: #f6f1e7; box-shadow: 0 1px 2px rgba(60,40,10,.12), 0 8px 24px -12px rgba(60,40,10,.25); }
+  #text { font: italic 28px/1.3 "Garamond", serif; margin: 4px 0 8px; }
+  .fader { display: grid; grid-template-columns: auto 1fr; gap: 14px; align-items: center; margin-top: 22px; }
+  .fader input { width: 100%; -webkit-appearance: none; appearance: none; height: 10px; border-radius: 5px; background: rgba(29,31,79,.16); margin: 12px 0 8px; cursor: pointer; }
+  .fader input::-webkit-slider-thumb { -webkit-appearance: none; width: 30px; height: 30px; border-radius: 50%; background: var(--ink); border: 3px solid #fff; box-shadow: 0 1px 5px rgba(0,0,0,.35); cursor: grab; }
+  .fader input::-moz-range-thumb { width: 24px; height: 24px; border-radius: 50%; background: var(--ink); border: 3px solid #fff; box-shadow: 0 1px 5px rgba(0,0,0,.35); cursor: grab; }
+  #nlabel { font: 600 17px "Inter", sans-serif; min-width: 12em; text-align: right; }
+  #who { margin-top: 6px; text-align: right; }
+  .ticks { position: relative; height: 14px; font: 11px "Mono", monospace; color: var(--soft); }
+  .ticks span { position: absolute; transform: translateX(-50%); }
+  @media (max-width: 520px) { .ticks .t-narrow-hide { display: none; } }
+  .legend2 { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; margin-top: 26px; }
+  .legend2 b { font: 600 15px "Inter", sans-serif; display: block; margin-bottom: 4px; }
+  .next { display: flex; gap: 20px; align-items: center; justify-content: space-between; margin-top: 48px; }
+  .next .pill { text-decoration: none; white-space: nowrap; }
+  #chart { width: 100%; max-width: 460px; display: block; margin-top: 12px; font: 12px "Inter", sans-serif; }
+  @media (max-width: 700px) { .next { flex-direction: column; align-items: flex-start; } }
+  @media (max-width: 700px) { .legend2 { grid-template-columns: 1fr; } canvas.paint { height: 240px; } #nlabel { min-width: 0; } .fader { grid-template-columns: 1fr; gap: 6px; } #nlabel, #who { text-align: left; } }
+  .recbox { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; margin: 14px 0 4px; }
+  .pill.rec { background: #e5483d; border-color: #e5483d; color: #fff; font-weight: 600; }
+  .recbox .pill, .slidehint .pill { font-size: 17px; padding: 12px 22px; }
+  .head .play { width: 48px; height: 48px; font-size: 16px; }
+  #recnote { font-size: 12px; }
+  .linkish { background: none; border: 0; padding: 4px 0; color: var(--ink); text-decoration: underline; cursor: pointer; font-size: 13px; }
+  .linkish[hidden] { display: none; }
+  .stops { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px; }
+  .stops .pill { font-size: 14px; }
+  #size { margin-left: auto; }
+  details.note summary { cursor: pointer; font-weight: 600; margin-bottom: 6px; }
+  #say { margin-top: 28px; }
+  .sayv { font: 600 16px "Inter", sans-serif; color: var(--ink); padding: 8px 14px; border-radius: 99px; border: 1.5px solid var(--ink); background: #fff; }
+  .saylist { display: grid; gap: 8px; margin-top: 16px; }
+  .sayrow { display: grid; grid-template-columns: 44px 1fr auto; gap: 12px; align-items: center; text-align: left; background: #fff; border: 1.5px solid rgba(29,31,79,.18); border-radius: 12px; padding: 10px 14px; cursor: pointer; color: var(--ink); }
+  .sayrow:hover { border-color: var(--ink); }
+  .sayrow.on { border-color: #e5483d; background: #fff6f4; }
+  .sayrow .sp { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--ink); color: #fff; font-size: 13px; }
+  .sayrow.on .sp { background: #e5483d; }
+  .sayrow .tx { font: italic 21px/1.3 "Garamond", serif; }
+  .sayrow .st { font-size: 12px; color: #e5483d; }
+  .fine { flex-basis: 100%; font-size: 11px; opacity: .6; }
+  .recbox .rec.on { animation: pulse 1s ease-in-out infinite alternate; }
+  @keyframes pulse { to { opacity: .55; } }
+  #recnote { flex: 1 1 16em; }
+  .steps { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; padding: 0; list-style: none; counter-reset: st; }
+  .steps li { counter-increment: st; opacity: .4; }
+  .steps li::before { content: counter(st) " "; }
+  .steps li.now { opacity: 1; color: #e5483d; font-weight: 600; }
+  .steps li.done { opacity: .75; }
+  .steps li.done::before { content: "✓ "; }
+  .slidehint { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-top: 14px; color: #e5483d; }
+  .slidehint[hidden] { display: none; }
+  .fader.hint { outline: 2px solid #e5483d; outline-offset: 8px; border-radius: 6px; animation: pulse 1s ease-in-out infinite alternate; }
+  .prog { flex-basis: 100%; display: grid; grid-template-columns: minmax(0, 22em) auto; gap: 12px; align-items: center; }
+  .prog[hidden] { display: none; }
+  .prog::before { content: ""; grid-area: 1 / 1; height: 6px; border-radius: 3px; background: rgba(30,30,60,.12); }
+  .count { font: 600 22px/1.35 "Inter", sans-serif; margin: 18px 0 4px; }
+  .count small { display: block; font: 13px "Mono", monospace; opacity: .65; font-weight: 400; margin-top: 2px; }
+  @media (max-width: 520px) { .count { font-size: 18px; } }
+  .pill:disabled { opacity: .45; cursor: wait; }
+  #sayfader { margin-top: 10px; }
+  .gist { font-size: 15px; margin: 6px 0 0; opacity: .85; }
+  .prog i { grid-area: 1 / 1; height: 6px; border-radius: 3px; background: #e5483d; width: 0; }
+</style>
+</head>
+<body>
+<main>
+  <div class="kicker">mimi · kyutai · part 1 of 2 · <a href="../">part 2: the desk</a></div>
+  <h1>How few numbers make your voice?</h1>
+  <p class="lede">Say a sentence you like. Mimi, the codec inside Kyutai’s speech models, writes your voice down as
+    numbers – then find out how few of them it takes until you recognise your own voice again.</p>
+
+  <section class="wide panel">
+    <div id="text" class="sub">Loading…</div>
+    <div class="recbox" id="recbox">
+      <ol class="steps mono" id="steps"><li>Record yourself</li><li>Hear yourself</li><li>Hear Mimi’s copy</li><li>Slide the layers</li><li>Your clone ↓</li></ol>
+      <button class="pill rec" id="record">● Record your voice</button>
+      <button class="linkish mono" id="sample">or try a sample voice</button>
+      <button class="pill rec" id="next" hidden></button>
+      <span id="recnote" class="mono">say any sentence, up to 6 s</span>
+      <div class="prog" id="prog" hidden><i></i><span class="mono small"></span></div>
+    </div>
+    <div class="canvasrow" id="rowA"></div>
+
+    <div class="fader" id="fader">
+      <span class="mono">layers</span>
+      <div><input type="range" id="n" min="0" max="32" value="32"><div class="ticks"><span class="t-narrow-hide" style="left:calc(0/32*(100% - 30px) + 15px)">0</span><span style="left:calc(1/32*(100% - 30px) + 15px)">1</span><span class="t-narrow-hide" style="left:calc(2/32*(100% - 30px) + 15px)">2</span><span style="left:calc(8/32*(100% - 30px) + 15px)">8</span><span style="left:calc(16/32*(100% - 30px) + 15px)">16</span><span style="left:calc(32/32*(100% - 30px) + 15px)">32</span></div></div>
+    </div>
+    <div class="stops" id="stops"><span class="mono">try</span>
+      <button class="pill" data-n="1">1 · only the words</button><button class="pill" data-n="2">2 · your voice appears</button>
+      <button class="pill" data-n="8">8 · what Moshi hears</button><button class="pill" data-n="32">32 · everything</button></div>
+    <p id="count" class="count"></p>
+    <p class="gist">Layer 1 is the <b>caption</b>: what you said. Layers 2–32 are the <b>sketch</b>: how you sound, each layer
+      a finer correction than the last.</p>
+    <div id="slidehint" class="slidehint" hidden><span class="mono"></span><button class="pill rec" id="clone2" hidden>▶&#xFE0E; Hear your clone ↓</button></div>
+    <div class="bar" style="margin-top:16px">
+      <button class="pill on" id="ink">Caption on</button>
+      <button class="pill on" id="dl" hidden>⬇ Save this version</button>
+      <button class="pill" id="save">Save picture</button>
+    </div>
+  </section>
+
+  <section class="wide panel" id="say">
+    <h2 style="margin-top:0">Your voice, saying something you never said</h2>
+    <p class="gist" style="margin-top:0">The same numbers, the other way round: Kyutai’s Pocket TTS writes Mimi’s moments for a new sentence, in your voice.</p>
+    <div class="bar"><span class="mono">voice</span><select id="sayv" class="sayv"></select><span id="saytip" class="mono fine" style="flex-basis:auto;flex:1 1 16em"></span></div>
+    <div class="fader" id="sayfader"><span class="mono">layers</span>
+      <div><input type="range" id="sayn" min="1" max="32" value="32"><div class="ticks"><span style="left:calc(0/31*(100% - 30px) + 15px)">1</span><span class="t-narrow-hide" style="left:calc(1/31*(100% - 30px) + 15px)">2</span><span style="left:calc(7/31*(100% - 30px) + 15px)">8</span><span style="left:calc(15/31*(100% - 30px) + 15px)">16</span><span style="left:calc(31/31*(100% - 30px) + 15px)">32</span></div></div></div>
+    <div id="saylist" class="saylist"></div>
+  </section>
+
+  <h2>What just happened</h2>
+  <p>Mimi cut your sentence into moments of 80 ms – 12.5 a second – and wrote each one down as a stack of up to 32
+    numbers, one per layer. The first is a <b>caption</b> of what is said; the rest are a <b>sketch</b> of how it
+    sounds. Sliding down, you heard the sketch fall away: the words stay longest, your voice goes next. Somewhere
+    around 8 layers – 100 numbers a second – most people still recognise themselves.</p>
+  <h2>Why Kyutai does this</h2>
+  <p>Kyutai’s speech models, like Moshi, never touch sound. They talk by writing these numbers, one moment after
+    another, the way a chatbot writes words – Moshi writes 8 layers. The fewer numbers a second of speech needs, the
+    less the model has to write, and the faster it can answer: that is what lets Moshi talk back in real time.
+    Mimi turns its numbers back into a voice.</p>
+  <h2>And your clone?</h2>
+  <p>It works the same way. Kyutai’s Pocket TTS listens to your recording, then writes Mimi’s moments for
+    a sentence you never said, 12.5 a second, and a version of Mimi’s decoder turns them into sound. None of your
+    recording is copied – your voice is written again from scratch.</p>
+  <h2>Who is speaking?</h2>
+  <p>The caption barely knows: from a single 80 ms moment of caption, a guess at which of twelve voices is speaking
+    is right 10% of the time – a blind guess gets 8%. With the whole sketch it reaches 40%.</p>
+  <svg id="chart" viewBox="0 0 640 230" role="img" aria-label="Chance of guessing the speaker from one moment, by layers"></svg>
+
+  <div class="next panel">
+    <div><b>How does Mimi do it?</b><br>Part 2 takes Mimi apart layer by layer: hear each of the 32 layers on its own,
+      see how the caption and the sketch are made, and what every layer costs.</div>
+    <a class="pill on" href="../">More in depth →</a>
+  </div>
+
+  <details class="note"><summary>How this is made</summary>every wave is Mimi really decoding the recording from layers 1 to n (2 to n with the
+    caption off), drawn as its loudness outline. Each
+    sound is set to the same peak level, so thin decodes sound louder than they are. Voices: twelve built-in voices of Kyutai’s <a href="https://github.com/kyutai-labs/pocket-tts">Pocket TTS</a>. That
+    the first layer holds the words and the rest the voice is known (<a href="https://arxiv.org/abs/2308.16692">SpeechTokenizer</a>,
+    <a href="https://arxiv.org/abs/2410.00037">Moshi</a>); this page lets you see and hear it. Mimi by
+    <a href="https://github.com/kyutai-labs/moshi">Kyutai</a>, CC BY 4.0. Made by Michael Kittel.</details>
+</main>
+<script src="paint.js?v=2026-12-09a"></script>
+</body>
+</html>

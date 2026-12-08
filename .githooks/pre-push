@@ -1,0 +1,15 @@
+#!/bin/sh
+# Runs before every `git push` (about 7 s). Enable once per clone:  git config core.hooksPath .githooks
+# Skip in an emergency:  git push --no-verify  (CI still runs the data check)
+cd "$(git rev-parse --show-toplevel)" || exit 1
+python3 tests/test_desk_data.py >/dev/null || { python3 tests/test_desk_data.py | grep FAIL >&2; echo "pre-push: desk data check failed, push stopped" >&2; exit 1; }
+if [ -x .venv/bin/python ]; then
+  # the model test needs the venv and the cached Mimi weights; offline so a push never waits on Hugging Face
+  if ! out=$(HF_HUB_OFFLINE=1 .venv/bin/python tests/test_mimi_core.py 2>&1); then
+    echo "$out" | grep -E "FAIL|Error" >&2
+    echo "pre-push: Mimi model test failed, push stopped (.venv/bin/python tests/test_mimi_core.py)" >&2
+    exit 1
+  fi
+else
+  echo "pre-push: no .venv, skipped the Mimi model test" >&2
+fi

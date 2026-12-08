@@ -1,0 +1,22 @@
+# Checks what the published desk loads on every push and pull request: data.json (32 layers,
+# tokens in range, quality curve) and every mix file the page can ask for.
+# The model test (tests/test_mimi_core.py) needs torch and the Mimi weights, so it runs only
+# locally, in the pre-push hook.
+name: Desk data check
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Desk data and mixes
+        run: python3 tests/test_desk_data.py

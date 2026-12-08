@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Can you read Mimi? – a listening game</title>
+<link rel="stylesheet" href="common.css">
+<style>
+  .game { max-width: 640px; margin: 30px auto 0; text-align: center; }
+  .round { font: 12px "Mono", monospace; color: var(--soft); }
+  .tok { font: 600 64px/1 "Inter", sans-serif; letter-spacing: -.03em; margin: 14px 0 6px; }
+  #listen { width: 92px; height: 92px; border-radius: 50%; border: 2px solid var(--ink); background: #fff; cursor: pointer; font-size: 26px; margin: 18px 0 6px; }
+  .who { display: flex; gap: 8px; justify-content: center; margin: 8px 0 22px; }
+  .who i { width: 46px; height: 6px; border-radius: 3px; background: var(--line); }
+  .who i.on { background: var(--accent); }
+  .opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .opt { padding: 16px 12px; border-radius: 14px; border: 1.5px solid var(--ink); background: #fff; cursor: pointer; text-align: center; }
+  .opt .ipa { font-size: 26px; }
+  .opt.right { background: #1d1f4f; color: #fff; }
+  .opt.right .mono { color: rgba(255,255,255,.7); }
+  .opt.wrong { border-color: var(--accent); color: var(--accent); }
+  #after { margin-top: 18px; min-height: 150px; text-align: left; }
+  .dots { display: flex; gap: 6px; justify-content: center; margin-top: 18px; }
+  .dots i { width: 10px; height: 10px; border-radius: 50%; background: var(--line); }
+  .dots i.y { background: #1d1f4f; } .dots i.n { background: var(--accent); }
+  .mode { display: flex; gap: 8px; justify-content: center; margin-top: 22px; }
+  #end { font: 600 30px/1.2 "Inter", sans-serif; letter-spacing: -.02em; }
+</style>
+</head>
+<body>
+<main>
+  <div class="kicker">idea C · <a href="index.html">mimi's alphabet</a></div>
+  <h1>Can you read Mimi?</h1>
+  <p class="lede">Kyutai's voice models don't hear sound – they hear tokens from Mimi, one every 80 ms. The first layer has
+    2,048 of them, and it learned on its own which sound each one stands for. Listen to four people “saying” one token
+    and guess the sound. Ten rounds.</p>
+  <div class="mode"><button class="pill on" data-mode="easy">Clear tokens</button><button class="pill" data-mode="hard">Blurry tokens</button></div>
+
+  <section class="game">
+    <div id="play">
+      <div class="round" id="round"></div>
+      <div class="tok" id="tok"></div>
+      <button id="listen" aria-label="Listen">▶</button>
+      <div class="who" id="who"></div>
+      <div class="opts" id="opts"></div>
+      <div id="after"></div>
+      <div class="dots" id="dots"></div>
+    </div>
+  </section>
+  <p class="note" id="credits"></p>
+</main>
+<script src="common.js"></script>
+<script>
+(async () => {
+  const D = await Alpha.load(), $ = (id) => document.getElementById(id);
+  let mode = "easy", rounds = [], r = 0, score = [];
+  const labelled = D.tokens.filter((t) => t.top[0] && t.top[0][2] && t.n >= 30 && t.cls[5] < 0.3);
+  // every sound with an example word that is somebody's main sound: the pool of answers
+  const sounds = [...new Map(labelled.map((t) => [t.top[0][0], t.top[0]])).values()];
+  const kind = new Map(labelled.map((t) => [t.top[0][0], Alpha.mainClass(t, D.classes)]));
+
+  function setup() {
+    const pool = labelled.filter((t) => mode === "easy" ? t.top[0][1] >= 0.6 : t.top[0][1] < 0.45 && t.top[0][1] >= 0.25);
+    const seen = new Set(); rounds = [];
+    for (const t of pool.sort(() => Math.random() - 0.5)) {
+      if (seen.has(t.top[0][0])) continue; seen.add(t.top[0][0]); rounds.push(t);
+      if (rounds.length === 10) break;
+    }
+    r = 0; score = []; next();
+  }
+  function next() {
+    if (r === rounds.length) return end();
+    const t = rounds[r], right = t.top[0];
+    // wrong answers: clearly different sounds (no /i/ next to /iː/); in the clear round also another kind of sound
+    const base = (p) => p.replace(/[ːˑ]/g, "")[0];
+    const wrong = sounds.filter((s) => !t.top.some((p) => base(p[0]) === base(s[0])) && (mode === "hard" || kind.get(s[0]) !== kind.get(right[0])))
+      .sort(() => Math.random() - 0.5).filter((s, i, a) => a.findIndex((o) => base(o[0]) === base(s[0])) === i).slice(0, 3);
+    const opts = [right, ...wrong].sort(() => Math.random() - 0.5);
+    $("round").textContent = `round ${r + 1} of ${rounds.length}`;
+    $("tok").textContent = `#${t.id}`;
+    $("who").innerHTML = t.clips.map(() => "<i></i>").join("");
+    $("opts").innerHTML = opts.map((o) => `<button class="opt" data-p="${o[0]}">${Alpha.sound(o).replace(" <span", "<br><span")}</button>`).join("");
+    $("after").innerHTML = "";
+    $("dots").innerHTML = rounds.map((_, i) => `<i class="${score[i] == null ? "" : score[i] ? "y" : "n"}"></i>`).join("");
+    [...$("opts").children].forEach((b) => b.onclick = () => answer(b));
+    listen();
+  }
+  function listen() {
+    const t = rounds[r];
+    Alpha.play(t, D.clipSeconds, { gap: 0.3, onClip: (i) => $("who") && [...$("who").children].forEach((x, j) => x.classList.toggle("on", j === i)) });
+  }
+  function answer(b) {
+    if (score[r] != null) return;
+    const t = rounds[r], ok = b.dataset.p === t.top[0][0]; score[r] = ok;
+    [...$("opts").children].forEach((x) => { if (x.dataset.p === t.top[0][0]) x.classList.add("right"); else if (x === b) x.classList.add("wrong"); });
+    $("after").innerHTML = `<div class="mono" style="margin-bottom:8px">${ok ? "Yes." : "Not quite."} Token #${t.id} was heard ${t.n.toLocaleString()} times in five hours of audiobooks. What Mimi meant by it:</div>
+      ${Alpha.bars(t)}<div style="text-align:center;margin-top:16px"><button class="pill" id="next">${r + 1 === rounds.length ? "See your score" : "Next"}</button></div>`;
+    $("next").onclick = () => { r++; next(); };
+    $("dots").innerHTML = rounds.map((_, i) => `<i class="${score[i] == null ? "" : score[i] ? "y" : "n"}"></i>`).join("");
+  }
+  function end() {
+    Alpha.stop();
+    const n = score.filter(Boolean).length;
+    const line = `I can read ${n} of 10 ${mode === "easy" ? "" : "blurry "}Mimi tokens.`;
+    $("play").innerHTML = `<div id="end">${line}</div>
+      <p style="margin-top:14px">${mode === "easy" ? "These were Mimi's clearest tokens – one sound, whoever speaks. Try the blurry ones: most of Mimi's alphabet is blends, the end of one sound running into the next."
+        : "Blurry tokens are where Mimi stops looking like an alphabet: 80 ms is often longer than one sound, so a token can stand for a sound plus a bit of its neighbour."}</p>
+      <div class="dots">${score.map((s) => `<i class="${s ? "y" : "n"}"></i>`).join("")}</div>
+      <div style="margin-top:22px;display:flex;gap:10px;justify-content:center"><button class="pill" id="again">Play again</button><button class="pill" id="share">Copy result</button></div>`;
+    $("again").onclick = () => location.reload();
+    $("share").onclick = () => navigator.clipboard.writeText(`${line} ${score.map((s) => s ? "🟦" : "🟥").join("")} – ${location.href}`).then(() => $("share").textContent = "Copied");
+  }
+  $("listen").onclick = listen;
+  document.querySelectorAll("[data-mode]").forEach((b) => b.onclick = () => {
+    mode = b.dataset.mode; document.querySelectorAll("[data-mode]").forEach((x) => x.classList.toggle("on", x === b)); setup();
+  });
+  $("credits").innerHTML = `Clips from LibriSpeech (dev-clean, CC BY 4.0). Sounds labelled with wav2vec2 (espeak phonemes).
+    Mimi by <a href="https://github.com/kyutai-labs/moshi">Kyutai</a>, CC BY 4.0. An independent study by Michael Kittel.`;
+  setup();
+})();
+</script>
+</body>
+</html>

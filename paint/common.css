@@ -1,0 +1,30 @@
+@font-face { font-family: "Garamond"; src: url("fonts/eb-garamond-latin-variable.woff2") format("woff2"); font-weight: 400 600; }
+@font-face { font-family: "Garamond"; src: url("fonts/eb-garamond-italic-latin.woff2") format("woff2"); font-style: italic; }
+@font-face { font-family: "Mono"; src: url("fonts/dm-mono-latin.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; src: url("fonts/inter-display-latin-variable.woff2") format("woff2"); font-weight: 400 600; }
+
+:root { --ink: #1d1f4f; --line: rgba(29,31,79,.16); --soft: rgba(29,31,79,.6); --accent: #f0645a; }
+* { box-sizing: border-box; margin: 0; }
+body { background: #fff; color: var(--ink); font: 19px/1.5 "Garamond", Georgia, serif; }
+main { max-width: 760px; margin: 0 auto; padding: 64px 24px 96px; }
+.kicker { font: 12px/1 "Mono", monospace; letter-spacing: .04em; color: var(--soft); }
+.kicker a { color: inherit; }
+h1 { font: 600 44px/1.05 "Inter", sans-serif; letter-spacing: -.02em; margin-top: 14px; }
+.lede { margin-top: 18px; max-width: 34em; }
+h2 { font: 600 15px/1 "Inter", sans-serif; letter-spacing: .02em; margin: 56px 0 8px; }
+.sub { color: var(--soft); font-style: italic; }
+.wide { position: relative; left: 50%; width: min(1180px, 100vw - 32px); transform: translateX(-50%); margin: 28px 0 10px; }
+.panel { border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; }
+.pill { font: 600 13px "Inter", sans-serif; padding: 6px 14px; border-radius: 99px; border: 1.5px solid var(--ink);
+        background: #fff; color: var(--ink); cursor: pointer; }
+.pill.on { background: var(--ink); color: #fff; }
+.pill:disabled { opacity: .35; cursor: default; }
+.mono { font: 12px/1.5 "Mono", monospace; color: var(--soft); }
+.ipa { font: 600 15px "Inter", sans-serif; }
+.bars { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 10px; align-items: center; font: 13px "Inter", sans-serif; }
+.bars i { display: block; height: 8px; border-radius: 4px; background: var(--ink); }
+.key { display: flex; flex-wrap: wrap; gap: 14px; font: 12px "Mono", monospace; color: var(--soft); }
+.key span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; background: var(--c); }
+.note { margin-top: 48px; font-size: 15px; color: var(--soft); max-width: 38em; }
+.note a { color: var(--ink); }
+@media (max-width: 640px) { h1 { font-size: 34px; } }
