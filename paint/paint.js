@@ -157,8 +157,8 @@
   // ---------- audio ----------
   let ctx = null; const cache = new Map();
   const audio = () => ctx || (ctx = new (window.AudioContext || window.webkitAudioContext)());
-  // every decode is set to the same peak, so the buzzy few-layer versions sound loudest: play them quieter
-  const level = (n) => Math.min(1, 0.45 + 0.55 * Math.log2(Math.max(1, n)) / 3);   // 1 layer 45 %, 2: 63 %, 4: 82 %, 8+: 100 %
+  // every decode is set to the same peak, so the buzzy caption-only version (1 layer) sounds loudest: play it quieter
+  const level = (n) => n <= 1 ? 0.45 : 1;
   function out(c, src, n) { const g = c.createGain(); g.gain.value = level(n); src.connect(g); g.connect(c.destination); }
   const stop_ = () => Math.max(...D.stops.filter((x) => x <= Math.max(1, S.n)));
   function load(r, orig = false) {                                        // orig: the recording itself, not a decode
