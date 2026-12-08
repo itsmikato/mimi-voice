@@ -389,15 +389,21 @@
   })();
   // Recording keeps the microphone's raw samples (Web Audio), with no MediaRecorder file in between: Safari's
   // recorded files don't always decode back, and raw samples are what the server wants anyway.
-  let mr = null, lastTake = ""; const MAX_REC = 6;              // seconds: the sentences take 2–4 s to read
+  let mr = null, lastTake = "", asking = false; const MAX_REC = 6;              // seconds: the sentences take 2–4 s to read
   $("record").onclick = async () => {
     if (mr) return mr.stop();
+    if (asking) return;                                          // Safari refuses a second request while it asks
     stopAll(); const ac = audio(); ac.resume();                 // inside the tap, or iOS keeps audio suspended
-    let stream;
+    let stream; asking = true;
     note("allow the microphone when your browser asks");
-    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true } }); }
-    catch (err) { prog.stop(); return note(err && err.name === "NotAllowedError" ? "no microphone allowed – allow it in the browser's settings for this site and try again"
-      : `the microphone did not start (${err && err.name || "error"}) – try again, or the sample voice`); }
+    const md = navigator.mediaDevices;
+    try { stream = await md.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true } }); }
+    catch (err) {
+      if (err && err.name !== "NotAllowedError") try { stream = await md.getUserMedia({ audio: true }); } catch (e2) { err = e2; }   // once more, plainly
+      if (!stream) { asking = false; prog.stop(); return note(err && err.name === "NotAllowedError" ? "no microphone allowed – allow it in the browser's settings for this site and try again"
+        : `the microphone did not start (${err && err.name || "error"}${err && err.message ? ": " + err.message : ""}) – try again, or the sample voice`); }
+    }
+    asking = false;
     await ac.resume();
     const s = S.s, btn = $("record"), chunks = [], src = ac.createMediaStreamSource(stream);
     const tap = ac.createScriptProcessor(4096, 1, 1), mute = ac.createGain(); mute.gain.value = 0;
