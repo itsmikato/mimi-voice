@@ -157,6 +157,9 @@
   // ---------- audio ----------
   let ctx = null; const cache = new Map();
   const audio = () => ctx || (ctx = new (window.AudioContext || window.webkitAudioContext)());
+  // every decode is set to the same peak, so the buzzy few-layer versions sound loudest: play them quieter
+  const level = (n) => Math.min(1, 0.45 + 0.55 * Math.log2(Math.max(1, n)) / 3);   // 1 layer 45 %, 2: 63 %, 4: 82 %, 8+: 100 %
+  function out(c, src, n) { const g = c.createGain(); g.gain.value = level(n); src.connect(g); g.connect(c.destination); }
   const stop_ = () => Math.max(...D.stops.filter((x) => x <= Math.max(1, S.n)));
   function load(r, orig = false) {                                        // orig: the recording itself, not a decode
     if (!orig && !S.ink && S.n < 2) return Promise.resolve(null);          // no caption and no sketch: nothing to hear
@@ -175,7 +178,7 @@
     if (playing[i]) { stopAll(); return render(); }
     stopAll();
     const c = audio(); c.resume(); const r = rec(S.s, S.v[i]); const b = await load(r, orig); if (!b) return then && then();
-    const src = c.createBufferSource(); src.buffer = b; src.connect(c.destination); src.start();
+    const src = c.createBufferSource(); src.buffer = b; out(c, src, orig ? 32 : S.n); src.start();
     playing[i] = { src, t0: c.currentTime };
     rows[i].querySelector(".play").textContent = "■\uFE0E";
     src.onended = () => { if (playing[i] && playing[i].src === src) { playing[i] = null; rows[i].querySelector(".play").textContent = "▶\uFE0E"; render(); if (then) then(); } };
@@ -356,7 +359,7 @@
     }
   }
   guide(0);
-  $("clone2").onclick = () => { $("say").scrollIntoView({ behavior: "smooth", block: "start" }); $("sayv").value = fromSample ? String(sampleV) : "clone"; say(3); };
+  $("clone2").onclick = () => { $("say").scrollIntoView({ behavior: "smooth", block: "start" }); $("sayv").value = fromSample ? String(sampleV) : "clone"; say(EN); };
   $("next").onclick = () => {
     if (step === 1) { note("You, straight from the microphone."); play(0, () => guide(2), true); }
     else if (step === 2) {
@@ -390,6 +393,9 @@
   // Recording keeps the microphone's raw samples (Web Audio), with no MediaRecorder file in between: Safari's
   // recorded files don't always decode back, and raw samples are what the server wants anyway.
   let mr = null, lastTake = "", asking = false;
+  const DEBUG = /[?&]debug/.test(location.search);
+  const showDebug = (t) => { let e = $("debug"); if (!e) { e = document.createElement("pre"); e.id = "debug";
+    e.style.cssText = "white-space:pre-wrap;font:12px/1.4 monospace;color:#555;margin:8px 0"; $("record").parentNode.appendChild(e); } e.textContent = t; };
   // the samples come from an AudioWorklet (its own audio thread, so drawing the page never drops any);
   // older browsers fall back to a ScriptProcessor
   const TAP = `registerProcessor("tap", class extends AudioWorkletProcessor {
@@ -424,6 +430,10 @@
         : `the microphone did not start (${err && err.name || "error"}${err && err.message ? ": " + err.message : ""}) – try again, or the sample voice`); }
     }
     asking = false;
+    const track = stream.getAudioTracks()[0], got = () => { try { return track.getSettings() || {}; } catch { return {}; } };
+    if (got().autoGainControl || got().echoCancellation)        // Mac Safari may keep its voice processing: ask again
+      try { await track.applyConstraints({ echoCancellation: false, noiseSuppression: false, autoGainControl: false }); } catch {}
+    const st = got(), sess = navigator.audioSession ? navigator.audioSession.type : "no session";
     await ac.resume();
     const s = S.s, btn = $("record"), chunks = [], src = ac.createMediaStreamSource(stream);
     const tap = await tapNode(ac, (d) => { if (mr) chunks.push(d); }), mute = ac.createGain(); mute.gain.value = 0;
@@ -439,6 +449,11 @@
       const d = buf.getChannelData(0); let o = 0; for (const c of chunks) { d.set(c, o); o += c.length; }
       let pk = 0; for (let i = 0; i < d.length; i += 7) pk = Math.max(pk, Math.abs(d[i]));
       lastTake = `peak ${pk.toFixed(3)} · ${(n / ac.sampleRate).toFixed(1)} of ${((performance.now() - t0) / 1000).toFixed(1)} s at ${ac.sampleRate} Hz · audio ${ac.state}`;
+      if (DEBUG) {                                                 // ?debug: what the browser applied, and the level every ½ s
+        const h = ac.sampleRate >> 1, lv = [];
+        for (let i = 0; i + h <= n; i += h) { let e = 0; for (let j = i; j < i + h; j++) e += d[j] * d[j]; lv.push(Math.round(10 * Math.log10(e / h + 1e-12))); }
+        showDebug(`${lastTake} · agc ${st.autoGainControl} ec ${st.echoCancellation} ns ${st.noiseSuppression} mic ${st.sampleRate || "?"} Hz · ${sess} · ${tap.port ? "worklet" : "script"} · dB ${lv.join(" ")}`);
+      }
       submit(async () => buf, s);
     } };
     btn.classList.add("rec", "on"); btn.textContent = "■ Stop";
@@ -515,7 +530,7 @@
     sayVoices(); render(); guide(1);
   };
 
-  // ---------- block 2: a voice saying all six sentences – your clone, or Kyutai's voices ----------
+  // ---------- block 2: a voice saying a sentence it never said – then the same voice in French ----------
   // Only to listen, so the server skips Mimi's painting (paint=0) and answers in a few seconds.
   const NAMES = D.voices.slice(0, 12), sayCache = new Map(); let sayNow = null;
   function sayVoices() {
@@ -527,9 +542,10 @@
   }
   // the clone is made once per sentence; the server then decodes it from any number of Mimi's layers
   const cloneIds = new Map();
+  const EN = 3, FR = "fr";                                     // the English sentence: "A voice can be packed into a handful of numbers."
   function cloneId(s) {
-    const k = `${lastId}-${s}`;
-    if (!cloneIds.has(k)) cloneIds.set(k, fetch(`${SERVER}/api/clone?id=${lastId}&s=${s}&paint=0`, { method: "POST" })
+    const k = `${lastId}-${s}`, q = s === FR ? `s=0&lang=fr` : `s=${s}`;
+    if (!cloneIds.has(k)) cloneIds.set(k, fetch(`${SERVER}/api/clone?id=${lastId}&${q}&paint=0`, { method: "POST" })
       .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((o) => o.id)
       .catch((e) => { cloneIds.delete(k); throw e; }));
     return cloneIds.get(k);
@@ -542,24 +558,25 @@
   let lastSay = null;
   function stopSay() { if (sayNow) { try { sayNow.src.stop(); } catch {} sayNow.row.classList.remove("on"); sayNow = null; } }
   async function say(s) {
-    const row = $("saylist").children[s], was = sayNow && sayNow.row === row; stopSay(); stopAll(); audio().resume();
+    const row = sayRows[s], was = sayNow && sayNow.row === row; stopSay(); stopAll(); audio().resume();
     if (was) return;
     lastSay = s;
     const n = sayN(), v = $("sayv").value, key = v === "clone" ? `clone-${lastId}-${s}-${n}` : `${v}-${s}-${fileStop(n)}`, st = row.querySelector(".st");
     if (!sayCache.has(key)) sayCache.set(key, v === "clone" ? cloneAudio(s, n)
-      : fetch(`data/audio/${s}-${v}-${fileStop(n)}.m4a`).then((r) => r.arrayBuffer()).then((b) => audio().decodeAudioData(b)));
-    st.textContent = v === "clone" ? (cloneIds.has(`${lastId}-${s}`) ? "Mimi is decoding…" : "Pocket TTS is speaking as you…") : "…";
+      : fetch(`data/audio/${s === FR ? "fr" : s}-${v}-${fileStop(n)}.m4a`).then((r) => r.arrayBuffer()).then((b) => audio().decodeAudioData(b)));
+    st.textContent = v === "clone" ? (cloneIds.has(`${lastId}-${s}`) ? "Mimi is decoding…" : s === FR ? "Pocket TTS is speaking French as you…" : "Pocket TTS is speaking as you…") : "…";
     let b; try { b = await sayCache.get(key); } catch { sayCache.delete(key); st.textContent = "no answer – try again"; return; }
     st.textContent = "";
-    const src = audio().createBufferSource(); src.buffer = b; src.connect(audio().destination); src.start();
+    const src = audio().createBufferSource(); src.buffer = b; out(audio(), src, n); src.start();
     sayNow = { src, row }; row.classList.add("on");
     src.onended = () => { if (sayNow && sayNow.src === src) stopSay(); };
     if ((v === "clone" || fromSample) && step === 4) guide(5);
   }
-  D.sentences.forEach((t, s) => {
+  const sayRows = {};
+  [[EN, "saylist", D.sentences[EN]], [FR, "sayfr", "Avec une poignée de nombres, ma voix sait aussi parler français.", "With a handful of numbers, my voice can speak French too."]].forEach(([s, box, t, en]) => {
     const row = document.createElement("button"); row.className = "sayrow";
-    row.innerHTML = `<span class="sp">▶\uFE0E</span><span class="tx">“${t}”</span><span class="st mono"></span>`;
-    row.onclick = () => say(s); $("saylist").append(row);
+    row.innerHTML = `<span class="sp">▶\uFE0E</span><span class="tx" ${s === FR ? 'lang="fr"' : ""}>“${t}”${en ? `<small>${en}</small>` : ""}</span><span class="st mono"></span>`;
+    row.onclick = () => say(s); $(box).append(row); sayRows[s] = row;
   });
   $("sayv").onchange = stopSay;
   $("sayn").onchange = () => { if (lastSay !== null) { stopSay(); say(lastSay); } };   // let go: hear the same sentence again

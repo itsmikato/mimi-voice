@@ -8,8 +8,8 @@ Kyutai's speech models, built around your own voice.
 - **Part 1 (`paint/`):** record a sentence. Mimi writes it down as 12.5 moments a second, each up to 32 numbers
   (layers), and you slide from 32 layers down to 1 and hear when your voice disappears and only the words are
   left. The wave on screen is Mimi's real decode at every layer count. You can save the version you like as a
-  WAV. Then Kyutai's Pocket TTS clones your voice from the recording and reads six fixed sentences, which you
-  can also hear at any number of Mimi layers. Without a microphone (or while the server wakes up), a built-in
+  WAV. Then Kyutai's Pocket TTS clones your voice from the recording and reads a fixed English sentence, then a
+  French one with the same voice; both play at any number of Mimi layers. Without a microphone (or while the server wakes up), a built-in
   sample voice goes through the same steps from pre-made files.
 - **Part 2 (`index.html`, `desk.js`):** a mixing desk for the 32 layers. Solo a layer, switch the caption
   (layer 1) off, and see what each layer costs in bits.
@@ -19,9 +19,9 @@ Kyutai's speech models, built around your own voice.
 | Where | What |
 |---|---|
 | `mimi_core.py` | Mimi helpers: encode audio to 32 layers of tokens, decode any subset of layers |
-| `space/app.py`, `space/voice.py` | The server behind part 1 (Hugging Face Docker Space, CPU): takes a recording, returns its tokens, 32 decoded wave outlines, colours and a speaker guess; decodes any layer count on demand; clones with Pocket TTS. Recordings are kept in memory for 30 minutes and never written to disk. Cloning only reads the page's fixed sentences, only from a recording made on the page |
+| `space/app.py`, `space/voice.py` | The server behind part 1 (Hugging Face Docker Space, CPU): takes a recording, returns its tokens, 32 decoded wave outlines, colours and a speaker guess; decodes any layer count on demand; clones with Pocket TTS. Recordings are kept in memory for 30 minutes and never written to disk. Cloning only reads the page's fixed sentences (English, and one in French), only from a recording made on the page |
 | `paint/paint.js`, `paint/index.html` | Part 1 in the browser (Canvas, Web Audio, MediaRecorder); no framework, no build step |
-| `painting/` | Builds part 1's data for the twelve built-in voices: `pocket_voices.py` (Pocket TTS audio) → `build.py` (tokens, decodes) → `color.py` (colours from the sketch layers, speaker guess) → `waves.py` (outline of every layers 1–n decode) → `sketch.py` (layers 2–n, caption off) |
+| `painting/` | Builds part 1's data for the twelve built-in voices: `pocket_voices.py` (Pocket TTS audio) → `build.py` (tokens, decodes) → `color.py` (colours from the sketch layers, speaker guess) → `waves.py` (outline of every layers 1–n decode) → `sketch.py` (layers 2–n, caption off) → `french.py` (the voices in French) |
 | `build.py`, `server.py`, `desk.js` | Part 2: pre-made mixes in `mixes/`, or live decoding with `server.py` |
 | `alphabet/` | The analysis that started it: does layer 1 encode *what* is said rather than *who* says it? (speaker-independence of tokens, phone information per layer) |
 | `tests/` | Data check for the desk and a Mimi encode/decode test (pre-push hook in `.githooks/`, CI in `.github/workflows/`) |

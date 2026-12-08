@@ -136,6 +136,9 @@ class Painting:
         return base64.b64encode(q.ravel().tobytes()).decode()
 
 
+FRENCH = "Avec une poignée de nombres, ma voix sait aussi parler français."   # block 2's second step, and painting/french.py
+
+
 class Cloner:
     """Kyutai's Pocket TTS, cloning a voice from a recording and reading one of the page's fixed sentences with it.
     Needs access to the gated model kyutai/pocket-tts (HF_TOKEN on the Space); without it, cloning stays off."""
@@ -144,13 +147,15 @@ class Cloner:
             from pocket_tts import TTSModel
             self.tts = TTSModel.load_model()
             self.ok = bool(getattr(self.tts, "has_voice_cloning", False))
+            try: self.fr = TTSModel.load_model(language="french")      # the same voice in French
+            except Exception as e: print("no French:", e, flush=True); self.fr = None
         except Exception as e:
             print("no cloning:", e, flush=True); self.tts, self.ok = None, False
 
-    def say(self, x, text, seed=0):
-        torch.manual_seed(seed)
-        state = self.tts.get_state_for_audio_prompt(torch.tensor(x, dtype=torch.float32)[None])
-        return self.tts.generate_audio(state, text).numpy().astype(np.float32)
+    def say(self, x, text, seed=0, french=False):
+        torch.manual_seed(seed); m = self.fr if french else self.tts
+        state = m.get_state_for_audio_prompt(torch.tensor(x, dtype=torch.float32)[None])
+        return m.generate_audio(state, text).numpy().astype(np.float32)
 
 
 def audio(x, codes, key):
