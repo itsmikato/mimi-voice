@@ -181,6 +181,8 @@
   // steps 2–3: the original above, Mimi's copy below. "extract": the copy sweeps out of the original into its place;
   // "again": the two laid on top of each other for a few seconds, at whatever number of layers the slider is on
   async function compare(mode = "again", then) {
+    if (mode === "again") { const r = $("rowA").getBoundingClientRect();   // on a phone the waves may be above the screen
+      if (r.top < 0 || r.top > innerHeight * 0.6) scrollBy({ top: r.top - 70, behavior: "smooth" }); }
     const r = rec(S.s, S.v[0]); if (!r) return;
     let env; try { env = await envFor(r); } catch { return; }
     const run = ++cmp.run; if (mode === "extract") stopAll(); cmp.on = true; cmp.r = r; cmp.env = env;
@@ -557,7 +559,9 @@
     if (n >= 1) $("live").hidden = true;                          // the recording's own wave: gone once Mimi's is there
     const same = n === step && guideBox; step = n;
     if (n === 6) setTimeout(showCard, 50);
-    if (!same && n >= 1 && n <= 3) into("say1");
+    if (!same && n === 2) setTimeout(() => { const r = $("rowA").getBoundingClientRect();   // the copy sweeps out here: the waves in view, not the card
+      if (r.top < 60 || r.bottom > innerHeight) scrollBy({ top: r.top - 70, behavior: "smooth" }); }, 420);
+    else if (!same && n >= 1 && n <= 3) into("say1");
     if (n === 1) setTimeout(() => { drawOrig(); if (origFresh) { origFresh = false; playOrig(); } }, 450);   // first the original, as the microphone heard it
     if (n !== 1) stopOrig();
     if (!same && n === 2) compare("extract", () => play(0)); else if (n === 3 && !cmp.on) compare("show");
