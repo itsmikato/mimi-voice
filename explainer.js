@@ -102,7 +102,7 @@
     return t;
   };
   const step = (x, y, n) => {
-    el("circle", { cx: x, cy: y, r: 9 * S, fill: "#fff", stroke: "#1d1f4f", "stroke-width": 1.2 }, svg);
+    el("circle", { cx: x, cy: y, r: 9 * S, fill: "#fff", stroke: "#0a0a0a", "stroke-width": 1.2 }, svg);
     label(x, y + 3.6 * S, "qstep", n);
   };
 
@@ -130,7 +130,7 @@
   step(X.dec, CY - R.dec - 16, "4");
 
   // "+": the caption and the sketch are added before decoding
-  el("circle", { cx: X.plus, cy: CY, r: 13, fill: "#fff", stroke: "#1d1f4f", "stroke-width": 1.5 }, svg);
+  el("circle", { cx: X.plus, cy: CY, r: 13, fill: "#fff", stroke: "#0a0a0a", "stroke-width": 1.5 }, svg);
   label(X.plus, CY + 4 + 1.5 * S, "qname", "+");
   label(X.plus, CY + 32 * S, "qsize", "summed");
 
@@ -194,7 +194,7 @@
 
   // --- the token column: 1 caption cell, a gap, then 31 sketch cells ------------------------------
   const cellH = 6, gap = 7, colH = L * cellH + gap, top = CY - colH / 2 - 6;
-  el("rect", { x: X.tokens - 14, y: top - 6, width: 28, height: colH + 12, rx: 6, fill: "#fff", stroke: "rgba(29,31,79,.2)" }, svg);
+  el("rect", { x: X.tokens - 14, y: top - 6, width: 28, height: colH + 12, rx: 6, fill: "#fff", stroke: "rgba(10,10,10,.2)" }, svg);
   const cellY = (k) => top + k * cellH + (k ? gap : 0);
   const cells = [];
   for (let k = 0; k < L; k++) cells.push(el("rect", { x: X.tokens - 9, y: cellY(k) + 0.6, width: 18, height: cellH - 1.2, rx: 1.5, fill: layerColor(k) }, svg));

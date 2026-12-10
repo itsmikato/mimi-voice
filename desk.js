@@ -7,8 +7,8 @@
   const PAL = [[236, 236, 240], [127, 230, 224], [94, 224, 255], [154, 135, 240], [255, 106, 213], [255, 62, 165]]; // quiet → loud shapes: Part 1's neon
   const INK = [[222, 222, 226], [10, 10, 10]];                 // layer 1, the caption: black, as in Part 1
   const SRC_COL = { poem: "#ff3ea5", french: "#5ee0ff", you: "#9a87f0" };
-  const PLAY = '<svg viewBox="0 0 18 18"><path d="M5 3 L15 9 L5 15 Z" fill="#1d1f4f"/></svg>';
-  const STOP = '<svg viewBox="0 0 18 18"><rect x="4" y="4" width="10" height="10" fill="#1d1f4f"/></svg>';
+  const PLAY = '<svg viewBox="0 0 18 18"><path d="M5 3 L15 9 L5 15 Z" fill="#0a0a0a"/></svg>';
+  const STOP = '<svg viewBox="0 0 18 18"><rect x="4" y="4" width="10" height="10" fill="#0a0a0a"/></svg>';
 
   // a local run (server.py) can record and decode live; the published page uses pre-decoded files
   const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
@@ -108,15 +108,15 @@
         g.fillStyle = on ? `rgb(${c})` : `rgba(${c},0.1)`;
         g.fillRect(G.left + t * cw, y, Math.max(1, cw - 1), Math.max(1, rh - 1));
       }
-      if (hover === r) { g.strokeStyle = "#1d1f4f"; g.lineWidth = 1; g.strokeRect(G.left - .5, y - .5, gw, rh); }
+      if (hover === r) { g.strokeStyle = "#0a0a0a"; g.lineWidth = 1; g.strokeRect(G.left - .5, y - .5, gw, rh); }
     }
     // labels on the left
     g.font = "11px Mono, monospace"; g.textBaseline = "middle"; g.textAlign = "right";
-    for (const r of [0, 7, 15, 31]) { g.fillStyle = active(r) ? "#1d1f4f" : "rgba(29,31,79,.35)"; g.fillText(`${r + 1}`, G.left - 10, G.top + (r + .5) * rh); }
+    for (const r of [0, 7, 15, 31]) { g.fillStyle = active(r) ? "#0a0a0a" : "rgba(10,10,10,.35)"; g.fillText(`${r + 1}`, G.left - 10, G.top + (r + .5) * rh); }
     g.textAlign = "left"; g.font = "600 12px Inter, sans-serif";
-    g.fillStyle = active(0) ? "#1d1f4f" : "rgba(29,31,79,.35)"; g.fillText("meaning", 2, G.top + rh / 2);
+    g.fillStyle = active(0) ? "#0a0a0a" : "rgba(10,10,10,.35)"; g.fillText("meaning", 2, G.top + rh / 2);
     // brackets on the right
-    g.font = "11px Mono, monospace"; g.fillStyle = "rgba(29,31,79,.6)"; g.strokeStyle = "rgba(29,31,79,.35)";
+    g.font = "11px Mono, monospace"; g.fillStyle = "rgba(10,10,10,.6)"; g.strokeStyle = "rgba(10,10,10,.35)";
     const bracket = (a, b, text) => {
       const x = G.left + gw + 10, y0 = G.top + a * rh + 2, y1 = G.top + b * rh - 2;
       g.beginPath(); g.moveTo(x, y0); g.lineTo(x + 5, y0); g.lineTo(x + 5, y1); g.lineTo(x, y1); g.stroke();
@@ -124,7 +124,7 @@
     };
     bracket(0, 1, ["what is said"]); bracket(1, 8, ["the voice", "(Moshi uses 1–8)"]); bracket(8, 32, ["fine detail"]);
     // time axis
-    g.textAlign = "center"; g.fillStyle = "rgba(29,31,79,.5)";
+    g.textAlign = "center"; g.fillStyle = "rgba(10,10,10,.5)";
     const step = Math.max(1, Math.ceil(34 / (FPS * cw))); // keep labels at least ~34 px apart
     for (let s = 0; s <= S.src.duration; s += step) g.fillText(`${s}s`, G.left + s * FPS * cw, h - 9);
     // the fader line + knob
@@ -133,11 +133,11 @@
       // near the top the knob would cover the "meaning" label, so it hangs below the line there
       // (and moves right of the label, so the line doesn't cross it either)
       const ky = Math.max(y, G.top + rh / 2 + 17), kx = ky > y ? G.left - 34 : G.left - 67;
-      g.strokeStyle = "#1d1f4f"; g.lineWidth = 2; g.beginPath();
+      g.strokeStyle = "#0a0a0a"; g.lineWidth = 2; g.beginPath();
       if (ky > y) { g.moveTo(kx, ky - 8); g.lineTo(kx, y); } else g.moveTo(G.left - 50, y);
       g.lineTo(G.left + gw, y); g.stroke();
       g.fillStyle = "#fff"; g.beginPath(); g.roundRect(kx - 17, ky - 8, 34, 16, 8); g.fill(); g.stroke();
-      g.fillStyle = "#1d1f4f"; g.font = "600 10px Inter, sans-serif"; g.textAlign = "center"; g.fillText("drag", kx, ky + 0.5);
+      g.fillStyle = "#0a0a0a"; g.font = "600 10px Inter, sans-serif"; g.textAlign = "center"; g.fillText("drag", kx, ky + 0.5);
     }
     // playhead
     if (cur) {
@@ -243,10 +243,10 @@
     const g = cv.getContext("2d"); g.scale(dpr, dpr);
     const P = { l: 40, r: 12, t: 10, b: 28 }, max = 26, min = 6;
     const X = (n) => P.l + (n - 1) / (L - 1) * (w - P.l - P.r), Y = (d) => P.t + (max - Math.min(max, d)) / (max - min) * (h - P.t - P.b);
-    g.font = "11px Mono, monospace"; g.fillStyle = "rgba(29,31,79,.55)"; g.strokeStyle = "rgba(29,31,79,.12)";
+    g.font = "11px Mono, monospace"; g.fillStyle = "rgba(10,10,10,.55)"; g.strokeStyle = "rgba(10,10,10,.12)";
     for (const n of [1, 4, 8, 16, 24, 32]) { g.textAlign = "center"; g.fillText(n, X(n), h - 10); }
     g.textAlign = "right"; for (const d of [10, 15, 20, 25]) { g.fillText(d, P.l - 8, Y(d) + 4); g.beginPath(); g.moveTo(P.l, Y(d)); g.lineTo(w - P.r, Y(d)); g.stroke(); }
-    g.setLineDash([4, 4]); g.strokeStyle = "rgba(29,31,79,.5)"; g.beginPath(); g.moveTo(X(8), P.t); g.lineTo(X(8), h - P.b); g.stroke(); g.setLineDash([]);
+    g.setLineDash([4, 4]); g.strokeStyle = "rgba(10,10,10,.5)"; g.beginPath(); g.moveTo(X(8), P.t); g.lineTo(X(8), h - P.b); g.stroke(); g.setLineDash([]);
     g.textAlign = "left"; g.fillText("Moshi", X(8) + 6, P.t + 10);
     for (const s of data.sources.filter((s) => s.distance)) {
       g.strokeStyle = SRC_COL[s.id]; g.lineWidth = 2; g.beginPath();

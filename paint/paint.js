@@ -142,7 +142,7 @@
     v.last = now;
     while (v.done < v.list.length && v.list[v.done].t <= now) {
       const m = v.list[v.done++];
-      if (m.k === 0) { if (n >= 1) m.draw(v.ig, sharedSet && sharedSet.has(m.f) ? "#d8402f" : "#191b3f"); }
+      if (m.k === 0) { if (n >= 1) m.draw(v.ig, sharedSet && sharedSet.has(m.f) ? "#d8402f" : "#0a0a0a"); }
       else m.draw(v.pg);
     }
     const g = cv.getContext("2d");
@@ -161,9 +161,9 @@
       for (let i = pts.length - 1; i >= 0; i--) g.lineTo(pts[i][0], cOrig + pts[i][1]); g.closePath();
       g.fillStyle = `rgba(10,10,10,${(0.92 * k.fill).toFixed(3)})`; g.fill();
       g.strokeStyle = "#0a0a0a"; g.lineWidth = 1.4 * dpr; g.lineJoin = "round"; g.stroke();
-      g.font = `${11 * dpr}px Mono, monospace`; g.fillStyle = `rgba(29,31,79,${(0.8 * Math.min(1, sp * 1.5)).toFixed(3)})`;
+      g.font = `${11 * dpr}px Mono, monospace`; g.fillStyle = `rgba(10,10,10,${(0.8 * Math.min(1, sp * 1.5)).toFixed(3)})`;
       g.fillText("the original", 16 * dpr, 15 * dpr); g.fillText(`Mimi’s copy · ${S.n} layer${S.n === 1 ? "" : "s"}`, 16 * dpr, v.H / 2 + 15 * dpr);
-      if (sp < 0.05 && k.fill < 0.1) { g.fillStyle = "rgba(29,31,79,.8)"; g.fillText(`black line: the original · colour: Mimi’s copy, ${S.n} layer${S.n === 1 ? "" : "s"}`, 16 * dpr, 16 * dpr); }
+      if (sp < 0.05 && k.fill < 0.1) { g.fillStyle = "rgba(10,10,10,.8)"; g.fillText(`black line: the original · colour: Mimi’s copy, ${S.n} layer${S.n === 1 ? "" : "s"}`, 16 * dpr, 16 * dpr); }
     }
   }
   // the original's loudness outline, made like Mimi's (the loudest sample in every 1/12 of a moment), at the same scale
@@ -351,11 +351,11 @@
     const cvs = rows.map((r) => r.querySelector("canvas")), dpr = devicePixelRatio || 1;
     const w = cvs[0].width, h = cvs[0].height, m = Math.round(40 * dpr), top = Math.round(96 * dpr), gap = Math.round(46 * dpr);
     const c = document.createElement("canvas"); c.width = w + 2 * m; c.height = top + h + Math.round(70 * dpr);
-    const g = c.getContext("2d"); g.fillStyle = "#fffdf8"; g.fillRect(0, 0, c.width, c.height); g.fillStyle = "#1d1f4f";
+    const g = c.getContext("2d"); g.fillStyle = "#fffdf8"; g.fillRect(0, 0, c.width, c.height); g.fillStyle = "#0a0a0a";
     g.font = `italic ${28 * dpr}px Garamond, Georgia, serif`; g.fillText(`“${D.sentences[S.s]}”`, m, top - 40 * dpr);
     g.font = `600 ${13 * dpr}px Inter, sans-serif`;
     cvs.forEach((cv, i) => { const y = top + i * (h + gap); g.fillText(D.voices[S.v[i]], m, y - 10 * dpr); g.drawImage(cv, m, y); });
-    g.font = `${12 * dpr}px Mono, monospace`; g.fillStyle = "rgba(29,31,79,.6)";
+    g.font = `${12 * dpr}px Mono, monospace`; g.fillStyle = "rgba(10,10,10,.6)";
     g.fillText(`Mimi · ${label(S.n)}`, m, c.height - 40 * dpr);
     g.fillText("Mimi – How few numbers make your voice? · itsmikato.github.io/mimi-desk/paint", m, c.height - 20 * dpr);
     const blob = await new Promise((r) => c.toBlob(r, "image/png"));
@@ -373,13 +373,13 @@
     const W = 640, H = 230, L = 46, R = 16, T = 14, B = 40, acc = D.voiceAcc;
     const X = (k) => L + (k - 1) / 31 * (W - L - R), Y = (p) => T + (1 - p / 0.8) * (H - T - B);
     let o = "";
-    for (const p of [0, 0.2, 0.4, 0.6, 0.8]) o += `<line x1="${L}" x2="${W - R}" y1="${Y(p)}" y2="${Y(p)}" stroke="rgba(29,31,79,.1)"/><text x="${L - 8}" y="${Y(p) + 4}" text-anchor="end" fill="rgba(29,31,79,.6)">${p * 100}%</text>`;
-    o += `<line x1="${L}" x2="${W - R}" y1="${Y(D.chance)}" y2="${Y(D.chance)}" stroke="#1d1f4f" stroke-dasharray="3 4" opacity=".5"/><text x="${W - R}" y="${Y(D.chance) - 6}" text-anchor="end" fill="rgba(29,31,79,.6)">blind guess ${Math.round(D.chance * 100)}%</text>`;
+    for (const p of [0, 0.2, 0.4, 0.6, 0.8]) o += `<line x1="${L}" x2="${W - R}" y1="${Y(p)}" y2="${Y(p)}" stroke="rgba(10,10,10,.1)"/><text x="${L - 8}" y="${Y(p) + 4}" text-anchor="end" fill="rgba(10,10,10,.6)">${p * 100}%</text>`;
+    o += `<line x1="${L}" x2="${W - R}" y1="${Y(D.chance)}" y2="${Y(D.chance)}" stroke="#0a0a0a" stroke-dasharray="3 4" opacity=".5"/><text x="${W - R}" y="${Y(D.chance) - 6}" text-anchor="end" fill="rgba(10,10,10,.6)">blind guess ${Math.round(D.chance * 100)}%</text>`;
     o += `<path d="${acc.paint.map((p, i) => `${i ? "L" : "M"}${X(i + 2)},${Y(p)}`).join("")}" fill="none" stroke="#8a5cc2" stroke-width="2.5"/>`;
-    o += `<circle cx="${X(1)}" cy="${Y(acc.ink)}" r="5" fill="#191b3f"/><text x="${X(1) + 10}" y="${Y(acc.ink) - 8}" fill="#191b3f">caption only ${Math.round(acc.ink * 100)}%</text>`;
+    o += `<circle cx="${X(1)}" cy="${Y(acc.ink)}" r="5" fill="#0a0a0a"/><text x="${X(1) + 10}" y="${Y(acc.ink) - 8}" fill="#0a0a0a">caption only ${Math.round(acc.ink * 100)}%</text>`;
     o += `<text x="${X(32)}" y="${Y(acc.paint[30]) - 10}" text-anchor="end" fill="#8a5cc2">all of the sketch ${Math.round(acc.paint[30] * 100)}%</text>`;
-    for (const k of [1, 2, 8, 16, 32]) o += `<text x="${X(k)}" y="${H - B + 18}" text-anchor="middle" fill="rgba(29,31,79,.6)">${k}</text>`;
-    o += `<text x="${(L + W - R) / 2}" y="${H - 4}" text-anchor="middle" fill="rgba(29,31,79,.6)">layers (1 = caption, 2–32 = sketch up to that layer)</text>`;
+    for (const k of [1, 2, 8, 16, 32]) o += `<text x="${X(k)}" y="${H - B + 18}" text-anchor="middle" fill="rgba(10,10,10,.6)">${k}</text>`;
+    o += `<text x="${(L + W - R) / 2}" y="${H - 4}" text-anchor="middle" fill="rgba(10,10,10,.6)">layers (1 = caption, 2–32 = sketch up to that layer)</text>`;
     const n = S.n; if (n >= 1) o += `<circle cx="${X(n)}" cy="${Y(n === 1 ? acc.ink : acc.paint[n - 2])}" r="8" fill="none" stroke="#e5483d" stroke-width="2"/>`;
     $("chart").innerHTML = o;
   }
@@ -515,11 +515,11 @@
   function figWrite(loop = false) {
     let w = "M0,45"; for (let i = 0; i <= 60; i++) { const a = 16 * Math.abs(Math.sin(i * 0.37) * Math.sin(i * 0.11 + 1)) + 2; w += ` L${i},${45 - a} `; }
     let d = ""; for (let i = 0; i <= 60; i++) { const a = 16 * Math.abs(Math.sin(i * 0.37) * Math.sin(i * 0.11 + 1)) + 2; d += `${i ? "L" : "M"}${i},${45 + a} `; }
-    let ticks = ""; for (let i = 0; i <= 60; i += 10) ticks += `<line x1="${i}" x2="${i}" y1="20" y2="70" stroke="rgba(29,31,79,.25)" stroke-width=".6"/>`;
+    let ticks = ""; for (let i = 0; i <= 60; i += 10) ticks += `<line x1="${i}" x2="${i}" y1="20" y2="70" stroke="rgba(10,10,10,.25)" stroke-width=".6"/>`;
     return `<svg viewBox="0 0 220 100" class="${loop ? "" : ""}"><g ${loop ? 'class="loop"' : ""}>
       <path d="${w} L60,45 Z" fill="#ff3ea5"/><path d="${d} L60,45 Z" fill="#ff3ea5"/>${ticks}
       <text x="0" y="88">80 ms</text>
-      <path d="M70,45 H92" stroke="#1d1f4f" stroke-width="1.2" ${loop ? 'class="flow"' : ""}/><path d="M89,41 L94,45 L89,49" fill="none" stroke="#1d1f4f" stroke-width="1.2"/>
+      <path d="M70,45 H92" stroke="#0a0a0a" stroke-width="1.2" ${loop ? 'class="flow"' : ""}/><path d="M89,41 L94,45 L89,49" fill="none" stroke="#0a0a0a" stroke-width="1.2"/>
       <g class="${loop ? "loopcells" : ""}">${grid(102, 10, 6, 8, 11, 7, 2, loop ? 0.18 : 0.09)}</g>
       <text x="102" y="6">1 · the words</text><text x="102" y="98">2–32 · how it sounds</text>
       <text x="184" y="48">↓ up to</text><text x="184" y="59">32 each</text></g></svg>`.replace(/class="loopcells"/, loop ? 'class="loopcells"' : "");
@@ -531,7 +531,7 @@
       o += `<rect class="stackcell" x="${c * 13}" y="${10 + r * (ch + gap)}" width="11" height="${ch}" fill="${cellCol(c, r)}" opacity="${r < n ? (r === 0 ? 1 : 0.9) : 0.08}"/>`;
     const y = (k) => 10 + k * (ch + gap), per = n * 12.5;
     return `<svg viewBox="0 0 220 124">${o}
-      <path d="M134,${y(0)} H140" stroke="#1d1f4f"/><text x="144" y="${y(0) + 4}">layer 1: words</text>
+      <path d="M134,${y(0)} H140" stroke="#0a0a0a"/><text x="144" y="${y(0) + 4}">layer 1: words</text>
       ${n > 1 ? `<path d="M134,${y(1)} H138 V${y(Math.max(1, n)) - gap} H134" fill="none" stroke="#e5483d"/><text x="144" y="${Math.max((y(1) + y(n)) / 2 + 4, y(0) + 16)}" fill="#e5483d">2–${n}: voice</text>` : ""}
       <text x="0" y="122">${n} of 32 layers · ${per.toLocaleString("en")} numbers a second</text></svg>`;
   }
@@ -554,9 +554,9 @@
     const W = (i) => 12 * Math.abs(Math.sin(i * 0.45) * Math.sin(i * 0.13 + 2)) + 1.5;
     let wv = ""; for (let i = 0; i <= 40; i++) wv += `${i ? "L" : "M"}${204 + i},${50 - W(i)} `;
     for (let i = 40; i >= 0; i--) wv += `L${204 + i},${50 + W(i)} `;
-    const arrow = (x1, x2, label) => `<path d="M${x1},50 H${x2}" stroke="#1d1f4f" stroke-width="1.1" ${loop ? 'class="flow"' : ""}/><path d="M${x2 - 3},46.5 L${x2 + 1},50 L${x2 - 3},53.5" fill="none" stroke="#1d1f4f" stroke-width="1.1"/><text x="${(x1 + x2) / 2}" y="14" text-anchor="middle">${label}</text>`;   // above the grid, so it never runs into it
+    const arrow = (x1, x2, label) => `<path d="M${x1},50 H${x2}" stroke="#0a0a0a" stroke-width="1.1" ${loop ? 'class="flow"' : ""}/><path d="M${x2 - 3},46.5 L${x2 + 1},50 L${x2 - 3},53.5" fill="none" stroke="#0a0a0a" stroke-width="1.1"/><text x="${(x1 + x2) / 2}" y="14" text-anchor="middle">${label}</text>`;   // above the grid, so it never runs into it
     return `<svg viewBox="0 0 250 100"><g ${loop ? 'class="loop"' : ""}>
-      <text x="0" y="46" style="font: italic 12px Garamond, serif; fill: #1d1f4f">“a new</text><text x="0" y="60" style="font: italic 12px Garamond, serif; fill: #1d1f4f">sentence”</text>
+      <text x="0" y="46" style="font: italic 12px Garamond, serif; fill: #0a0a0a">“a new</text><text x="0" y="60" style="font: italic 12px Garamond, serif; fill: #0a0a0a">sentence”</text>
       ${arrow(50, 96, "Pocket TTS")}
       ${grid(102, 24, 6, 7, 9, 5.2, 1.6, loop ? 0.18 : 0.08)}
       ${arrow(166, 198, "decoder")}
@@ -687,7 +687,7 @@
     const W = 1200, H = 630, c = document.createElement("canvas"); c.width = W; c.height = H; const g = c.getContext("2d");
     g.fillStyle = "#fffdf8"; g.fillRect(0, 0, W, H);
     const r = rec(orig.s, orig.v), F = r ? r.frames : 0, fmt = (x) => x.toLocaleString("en"), name = fromSample ? D.voices[sampleV] : null;
-    g.fillStyle = "#1d1f4f"; g.font = '600 50px "Inter", sans-serif';
+    g.fillStyle = "#0a0a0a"; g.font = '600 50px "Inter", sans-serif';
     g.fillText(name ? `${name}’s voice, as Mimi writes it` : "My voice, as Mimi writes it", 56, 96);
     const ww = W - 112, wh = Math.min(330, ww * waveSnap.height / waveSnap.width);
     g.save(); g.beginPath(); g.roundRect(56, 128, ww, wh, 8); g.clip(); g.drawImage(waveSnap, 56, 128, ww, wh); g.restore();

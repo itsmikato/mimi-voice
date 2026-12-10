@@ -11,7 +11,7 @@
   @font-face { font-family: "Mono"; src: url("fonts/dm-mono-latin.woff2") format("woff2"); }
   @font-face { font-family: "Inter"; src: url("fonts/inter-display-latin-variable.woff2") format("woff2"); font-weight: 400 600; }
 
-  :root { --ink: #1d1f4f; --line: rgba(29,31,79,.16); --soft: rgba(29,31,79,.6); --accent: #e5483d; --lav: #9a87f0; --cyan: #5ee0ff; --peach: #ff9a87; }
+  :root { --ink: #0a0a0a; --line: rgba(10,10,10,.16); --soft: rgba(10,10,10,.6); --accent: #e5483d; --lav: #9a87f0; --cyan: #5ee0ff; --peach: #ff9a87; }
   * { box-sizing: border-box; margin: 0; }
   body { background: #fff; color: var(--ink); font: 19px/1.5 "Garamond", Georgia, serif; }
   main { max-width: 760px; margin: 0 auto; padding: 72px 24px 96px; }
@@ -72,7 +72,7 @@
   #explainer { position: relative; left: 50%; width: min(1180px, 100vw - 32px); transform: translateX(-50%); margin: 8px 0 6px; }
   #explainer svg { width: 100%; height: auto; display: block; border-radius: 12px; }
   .qname { font: 600 12.5px "Inter", sans-serif; fill: var(--ink); }
-  .qsize, .qlabel { font: 11px "Mono", monospace; fill: rgba(29,31,79,.7); }
+  .qsize, .qlabel { font: 11px "Mono", monospace; fill: rgba(10,10,10,.7); }
   .qlabel.light { fill: rgba(248,238,228,.75); }
   .qstep { font: 600 11px "Inter", sans-serif; fill: var(--ink); }
   .explainer-controls { display: flex; gap: 6px; align-items: center; margin-top: 12px; font: 12px "Mono", monospace; color: var(--soft); flex-wrap: wrap; }
@@ -217,17 +217,17 @@ fetch("paint/data/data.json").then((r) => r.json()).then((D) => {
   document.getElementById("chart").setAttribute("viewBox", `0 0 ${W} ${H}`);
   const X = (k) => L + (k - 1) / 31 * (W - L - R), Y = (p) => T + (1 - p / 0.8) * (H - T - B);
   let o = "";
-  for (const p of [0, 0.2, 0.4, 0.6, 0.8]) o += `<line x1="${L}" x2="${W - R}" y1="${Y(p)}" y2="${Y(p)}" stroke="rgba(29,31,79,.1)"/><text x="${L - 8}" y="${Y(p) + 4}" text-anchor="end" fill="rgba(29,31,79,.6)">${p * 100}%</text>`;
-  o += `<line x1="${L}" x2="${W - R}" y1="${Y(D.chance)}" y2="${Y(D.chance)}" stroke="#1d1f4f" stroke-dasharray="3 4" opacity=".5"/><text x="${W - R}" y="${Y(D.chance) - 6}" text-anchor="end" fill="rgba(29,31,79,.6)">chance ${Math.round(D.chance * 100)}%</text>`;
+  for (const p of [0, 0.2, 0.4, 0.6, 0.8]) o += `<line x1="${L}" x2="${W - R}" y1="${Y(p)}" y2="${Y(p)}" stroke="rgba(10,10,10,.1)"/><text x="${L - 8}" y="${Y(p) + 4}" text-anchor="end" fill="rgba(10,10,10,.6)">${p * 100}%</text>`;
+  o += `<line x1="${L}" x2="${W - R}" y1="${Y(D.chance)}" y2="${Y(D.chance)}" stroke="#0a0a0a" stroke-dasharray="3 4" opacity=".5"/><text x="${W - R}" y="${Y(D.chance) - 6}" text-anchor="end" fill="rgba(10,10,10,.6)">chance ${Math.round(D.chance * 100)}%</text>`;
   o += `<path d="${acc.paint.map((p, i) => `${i ? "L" : "M"}${X(i + 2)},${Y(p)}`).join("")}" fill="none" stroke="#ff3ea5" stroke-width="2.5"/>`;
   o += `<circle cx="${X(1)}" cy="${Y(acc.ink)}" r="5" fill="#0a0a0a"/><text x="${X(1) + 10}" y="${Y(acc.ink) - 8}" fill="#0a0a0a">semantic level only ${Math.round(acc.ink * 100)}%</text>`;
   o += `<text x="${X(32)}" y="${Y(acc.paint[30]) - 10}" text-anchor="end" fill="#ff3ea5">acoustic levels 2–32 ${Math.round(acc.paint[30] * 100)}%</text>`;
-  for (const k of ph ? [1, 8, 16, 32] : [1, 2, 8, 16, 32]) o += `<text x="${X(k)}" y="${H - B + 18}" text-anchor="middle" fill="rgba(29,31,79,.6)">${k}</text>`;
-  o += `<text x="${(L + W - R) / 2}" y="${H - 4}" text-anchor="middle" fill="rgba(29,31,79,.6)">${ph ? "layers" : "layers (1 = semantic level; 2–32 = acoustic levels 2 to that layer)"}</text>`;
+  for (const k of ph ? [1, 8, 16, 32] : [1, 2, 8, 16, 32]) o += `<text x="${X(k)}" y="${H - B + 18}" text-anchor="middle" fill="rgba(10,10,10,.6)">${k}</text>`;
+  o += `<text x="${(L + W - R) / 2}" y="${H - 4}" text-anchor="middle" fill="rgba(10,10,10,.6)">${ph ? "layers" : "layers (1 = semantic level; 2–32 = acoustic levels 2 to that layer)"}</text>`;
   document.getElementById("chart").innerHTML = o;
 }).catch(() => {});
 </script>
-<script src="explainer.js?v=2026-12-10c"></script>
-<script src="desk.js?v=2026-12-10b"></script>
+<script src="explainer.js?v=2026-12-11a"></script>
+<script src="desk.js?v=2026-12-11a"></script>
 </body>
 </html>

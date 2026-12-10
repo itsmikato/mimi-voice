@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mimi – How few numbers make your voice?</title>
-<link rel="stylesheet" href="common.css">
+<link rel="stylesheet" href="common.css?v=2026-12-11a">
 <style>
   .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .canvasrow { margin-top: 18px; }
@@ -14,7 +14,7 @@
   canvas.paint { display: block; width: 100%; height: 380px; border-radius: 6px; background: #fff; box-shadow: inset 0 0 0 1px rgba(10,10,10,.1); }
   #text { font: italic 28px/1.3 "Garamond", serif; margin: 4px 0 8px; }
   .fader { display: grid; grid-template-columns: auto 1fr; gap: 14px; align-items: center; margin-top: 22px; }
-  .fader input { width: 100%; -webkit-appearance: none; appearance: none; height: 10px; border-radius: 5px; background: rgba(29,31,79,.16); margin: 12px 0 8px; cursor: pointer; }
+  .fader input { width: 100%; -webkit-appearance: none; appearance: none; height: 10px; border-radius: 5px; background: rgba(10,10,10,.16); margin: 12px 0 8px; cursor: pointer; }
   .fader input::-webkit-slider-thumb { -webkit-appearance: none; width: 30px; height: 30px; border-radius: 50%; background: var(--ink); border: 3px solid #fff; box-shadow: 0 1px 5px rgba(0,0,0,.35); cursor: grab; }
   .fader input::-moz-range-thumb { width: 24px; height: 24px; border-radius: 50%; background: var(--ink); border: 3px solid #fff; box-shadow: 0 1px 5px rgba(0,0,0,.35); cursor: grab; }
   #nlabel { font: 600 17px "Inter", sans-serif; min-width: 12em; text-align: right; }
@@ -43,7 +43,7 @@
   #say { margin-top: 28px; }
   .sayv { font: 600 16px "Inter", sans-serif; color: var(--ink); padding: 8px 14px; border-radius: 99px; border: 1.5px solid var(--ink); background: #fff; }
   .saylist { display: grid; gap: 8px; margin-top: 16px; }
-  .sayrow { display: grid; grid-template-columns: 44px 1fr auto; gap: 12px; align-items: center; text-align: left; background: #fff; border: 1.5px solid rgba(29,31,79,.18); border-radius: 12px; padding: 10px 14px; cursor: pointer; color: var(--ink); }
+  .sayrow { display: grid; grid-template-columns: 44px 1fr auto; gap: 12px; align-items: center; text-align: left; background: #fff; border: 1.5px solid rgba(10,10,10,.18); border-radius: 12px; padding: 10px 14px; cursor: pointer; color: var(--ink); }
   .sayrow:hover { border-color: var(--ink); }
   .sayrow.on { border-color: #e5483d; background: #fff6f4; }
   .sayrow .sp { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--ink); color: #fff; font-size: 13px; }
@@ -104,7 +104,7 @@
   @keyframes fresh { from { opacity: 0; transform: translateY(6px); } }
   @media (max-width: 640px) { .guide { grid-template-columns: 1fr; padding: 16px 18px; } .guide .fig { max-width: 300px; } .guide p { font-size: 19px; } }
   /* figures: thin ink, the page's colours; cells come in one after the other */
-  .fig text { font: 10px "Mono", monospace; fill: rgba(29,31,79,.65); }
+  .fig text { font: 10px "Mono", monospace; fill: rgba(10,10,10,.65); }
   .fig .cell { animation: cellin .35s ease-out both; }
   .fig .loop .cell { animation: cellloop 2.4s ease-in-out infinite both; }
   @keyframes cellin { from { opacity: 0; transform: translateY(-3px); } }
@@ -252,6 +252,6 @@
   </section>
 
 </main>
-<script src="paint.js?v=2026-12-11a"></script>
+<script src="paint.js?v=2026-12-11b"></script>
 </body>
 </html>
