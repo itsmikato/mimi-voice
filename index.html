@@ -91,10 +91,10 @@
 <main>
   <div class="kicker">mimi · kyutai · part 2 of 2: the full article · <a href="paint/">part 1: how few numbers make your voice?</a></div>
   <h1>A voice in 32 layers</h1>
-  <p class="lede">Every Kyutai voice model – Moshi, Hibiki, their text-to-speech – never touches sound directly. It reads
-    and writes <em>tokens</em> from Mimi, a codec that turns each 80 ms of audio into a stack of up to 32 numbers.
-    I wanted to know what each of those layers holds, so I built a mixing desk for them.</p>
-  <p class="sub small">A token is one entry from a dictionary of 2,048 short sound shapes. One column below is 80 ms; one row is one layer.</p>
+  <p class="lede">Kyutai’s speech models, such as Moshi and Hibiki, operate on <em>tokens</em> from Mimi, a neural audio
+    codec. Mimi encodes each 80 ms of audio as a stack of up to 32 tokens, one per <b>layer (codebook level)</b>. The
+    mixing desk below decodes any combination of these layers, so you can hear what each one contributes.</p>
+  <p class="sub small">A token is an index from 0 to 2,047 into a codebook: a learned table of 2,048 vectors. One column below is 80 ms; one row is one layer.</p>
 
   <section id="desk" aria-label="Mimi mixing desk">
     <div class="bar">
@@ -118,105 +118,114 @@
 
   <h2>Things to try</h2>
   <ul class="try">
-    <li>Pull the fader to <b>1</b>. <button data-go="p1">go</button> One number per 80 ms – and the words are still there.</li>
-    <li>Now switch the <b>meaning layer off</b> and keep the other 31. <button data-go="n32">go</button> On the spectrum this is almost as close as all 32 – listen for what the caption added.</li>
-    <li>Solo <b>layer 1</b>, then <b>layer 20</b>. <button data-go="s1">1</button><button data-go="s20">20</button> The first is the whole caption; the twentieth is one small correction to the sketch.</li>
+    <li>Pull the fader to <b>1</b>. <button data-go="p1">go</button> One token per 80 ms, and the words remain intelligible.</li>
+    <li>Switch the <b>meaning layer off</b> and keep the other 31. <button data-go="n32">go</button> The spectrum is almost as close to the original as with all 32; listen for what the semantic layer adds.</li>
+    <li>Solo <b>layer 1</b>, then <b>layer 20</b>. <button data-go="s1">1</button><button data-go="s20">20</button> Layer 1 is the semantic level on its own; layer 20 is one small residual correction.</li>
   </ul>
 
-  <p class="sub" style="margin-top:64px">The technical version, step by step: what happens between your voice and Mimi’s numbers, and back.</p>
+  <p class="sub" style="margin-top:64px">The technical version, step by step: from audio to Mimi’s tokens and back.</p>
 
-  <h2 class="step"><span>1</span>Sound is a lot of numbers</h2>
-  <p>Mimi works with sound measured 24,000 times a second – one number for every tiny step of the sound wave. A six-second
-    sentence is 144,000 numbers. A model that spoke by writing sound directly would have to produce every one of them,
-    in order, fast enough to keep up with speech. That is the problem Mimi solves.</p>
+  <h2 class="step"><span>1</span>Digital audio: 24,000 samples a second</h2>
+  <p>Mimi takes mono audio sampled at 24 kHz: 24,000 amplitude values per second. A six-second sentence is 144,000
+    samples. Generating speech sample by sample would mean producing every one of them in order, at least as fast as real time.
+    Mimi reduces this to at most 400 tokens per second.</p>
 
-  <h2 class="step"><span>2</span>Cut into moments</h2>
-  <p>Mimi’s encoder, a neural network, listens to the sound 80 ms at a time – 12.5 moments a second – and sums each moment
-    up as one point in a space of its own. Everything that follows happens to that point, one moment after another.</p>
+  <h2 class="step"><span>2</span>The encoder: one vector per 80 ms frame</h2>
+  <p>Mimi’s encoder is a convolutional network (SEANet) followed by a Transformer with 8 blocks. It downsamples the signal by a
+    factor of 1,920, from 24,000 samples to 12.5 <b>frames</b> per second. A frame covers 80 ms and is represented by one
+    latent vector with 512 dimensions. The encoder is causal (each frame depends only on past audio), so Mimi can stream
+    with 80 ms of latency.</p>
 
-  <h2 class="step"><span>3</span>Layer 1: a caption of what is said</h2>
-  <p>The first layer compares the point with a dictionary of 2,048 entries and writes down the number of the closest one.
-    During training this layer was made to agree with a speech model (WavLM), so it captures <i>what is being said</i>
-    rather than how it sounds – the <b>caption</b>, or meaning layer. On the desk: one number per 80 ms, and the words are
-    still there.</p>
+  <h2 class="step"><span>3</span>Layer 1: the semantic level</h2>
+  <p><b>Quantisation</b> replaces a continuous vector with the nearest entry of a codebook, so the frame can be stored
+    as that entry’s index. Mimi’s quantiser has two parallel branches. The first is a single codebook of 2,048 entries
+    (11 bits), the <b>semantic</b> level; the desk calls it the <b>meaning</b> layer. During training a cosine-similarity loss
+    distils into it the embeddings of WavLM, a self-supervised speech model, downsampled to 12.5 Hz. Layer 1 therefore
+    mainly encodes linguistic content, <i>what is being said</i>; on its own it still yields intelligible words.</p>
 
-  <h2 class="step"><span>4</span>Layers 2–32: a sketch, finer and finer</h2>
-  <p>At the same time, the other 31 layers describe the same moment in a second space. Layer 2 picks the closest of its
-    2,048 entries – a rough position. Layer 3 names what layer 2 missed, layer 4 what was still missing, and so on: each
-    layer is a smaller correction than the last (residual vector quantisation). That is why the first few of them matter
-    most, and why you can stop after any layer and still get a voice – just a rougher one.</p>
+  <h2 class="step"><span>4</span>Layers 2–32: the acoustic levels</h2>
+  <p>The second branch quantises the same frame with up to 31 further codebooks of 2,048 entries each, the
+    <b>acoustic</b> levels. Layer 2 picks the nearest of its entries, a coarse approximation. The <b>residual</b> is what
+    that approximation leaves unexplained; layer 3 quantises this residual, layer 4 the residual after layer 3, and so on.
+    This is residual vector quantisation (RVQ). Each correction is smaller on average than the one before, so the
+    first layers carry most of the information. Training with quantiser dropout (a random number of layers per step) lets
+    the decoder work from any number of layers.</p>
   <figure class="explainer">
     <div id="explainer"></div>
     <div class="explainer-controls"><span>Layers:&nbsp;</span><span id="explainer-n"></span></div>
   </figure>
-  <p class="small" style="margin-top:14px"><b>Why two spaces?</b> One set of entries can’t be best at both understanding
-    speech and rebuilding it. Kyutai found that asking one chain to do both made the sound worse, so Mimi keeps the caption and
-    the sketch side by side (<a href="https://arxiv.org/abs/2410.00037">Moshi paper</a>, “split RVQ”).</p>
+  <p class="small" style="margin-top:14px"><b>Why two branches?</b> Kyutai first distilled the semantic information into the
+    first level of a single RVQ and found that this degraded reconstruction quality. A separate semantic branch, parallel to the
+    acoustic RVQ, reduced this loss; the paper still reports a trade-off between semantic and acoustic
+    quality (<a href="https://arxiv.org/abs/2410.00037">Moshi paper</a>, “split RVQ”).</p>
 
-  <h2 class="step"><span>5</span>Back to sound</h2>
-  <p>To play a voice, Mimi looks up each layer’s entry, adds the caption and the sketch together, and its decoder unpacks
-    the sum back into 24,000 numbers a second. With all 32 layers the copy is hard to tell from the original; with fewer, the
-    decoder fills in what is missing as best it can. In Part 1 the black line was the original and the colour Mimi’s copy –
-    the colours come from where each moment’s sketch sits, so moments that sound alike get alike colours.</p>
+  <h2 class="step"><span>5</span>The decoder: back to audio</h2>
+  <p>To reconstruct audio, Mimi looks up each token’s codebook vector, sums the semantic and the acoustic branch, and
+    passes the result through the decoder, which mirrors the encoder: a Transformer, then a SEANet decoder with transposed
+    convolutions that upsamples back to 24,000 samples a second. With all 32 layers the output is close to the original;
+    with fewer, the decoder estimates the missing detail. In Part 1 the black line is the original and the colour
+    Mimi’s reconstruction. The colour of a frame is a 3-D projection of its acoustic vector (layers 2–32), fitted to
+    separate the speakers, so similar voices receive similar colours.</p>
 
-  <h2 class="step"><span>6</span>What each layer costs</h2>
-  <p>Each layer writes one of 2,048 entries – 11 bits – 12.5 times a second: 137.5 bits per second per layer. All 32 layers
-    are 400 numbers a second, 4.4 kbit/s, against 384 kbit/s for the plain 16-bit sound. Moshi talks with 8 of them – about
-    1.1 kbit/s.</p>
+  <h2 class="step"><span>6</span>Bitrate</h2>
+  <p><b>Bitrate</b> is the number of bits needed per second of audio. Each layer selects one of 2,048 entries (11 bits)
+    12.5 times a second: 11 × 12.5 = 137.5 bit/s per layer. All 32 layers are 400 tokens a second, 4.4 kbit/s, compared
+    with 384 kbit/s for 16-bit PCM audio at 24 kHz. Moshi uses 8 layers: 1.1 kbit/s.</p>
   <table id="sizes"></table>
 
   <h2 class="step"><span>7</span>How much each layer adds</h2>
-  <p class="sub">Distance from the original, measured on the spectrum (lower is closer). The first few layers do almost all the work.</p>
+  <p class="sub">Spectral distance from the original, measured in this demo for each number of layers (lower is closer). Most of the improvement comes from the first few layers.</p>
   <canvas id="curve"></canvas>
   <div class="key" id="curve-key"></div>
 
-  <h2 class="step"><span>8</span>Who is speaking?</h2>
-  <p>The caption barely knows. From a single 80 ms moment of caption, a guess at which of twelve voices is speaking is right
-    10% of the time – a blind guess gets 8%. With the whole sketch it reaches 40%. The voice lives in the sketch.</p>
-  <svg id="chart" viewBox="0 0 640 230" role="img" aria-label="Chance of guessing the speaker from one moment, by layers"></svg>
+  <h2 class="step"><span>8</span>Speaker identity across layers</h2>
+  <p>A measurement from this demo: a linear classifier (LDA) guesses which of 12 voices is speaking from a single 80 ms
+    frame, tested on sentences held out from training. From the semantic level alone it is right 10% of the time, close to the 8%
+    expected by chance. From the 31 acoustic levels it reaches 40%. Speaker identity is carried mainly by the acoustic levels.</p>
+  <svg id="chart" viewBox="0 0 640 230" role="img" aria-label="Speaker-identification accuracy from one 80 ms frame, by number of layers"></svg>
 
-  <h2 class="step"><span>9</span>Why Kyutai does this</h2>
-  <p>Kyutai’s speech models, like Moshi, never touch sound. They talk by writing these numbers, one moment after another, the
-    way a chatbot writes words – Moshi writes 8 layers. The fewer numbers a second of speech needs, the less the model has to
-    write, and the faster it can answer: that is what lets Moshi talk back in real time. Mimi turns its numbers back into a
-    voice.</p>
+  <h2 class="step"><span>9</span>How Moshi uses the tokens</h2>
+  <p>Moshi, Kyutai’s spoken dialogue model, operates on Mimi tokens; Mimi’s encoder and decoder are its interface to audio.
+    Moshi predicts them frame by frame, as a text language model predicts words, using 8 layers: a large temporal
+    Transformer steps through the frames, and a small depth Transformer predicts the 8 tokens within each frame, with the
+    acoustic levels delayed by one frame. At 12.5 steps per second of speech this runs in real time, with a theoretical
+    latency of 160 ms.</p>
 
-  <h2 class="step"><span>10</span>Writing a voice that was never recorded</h2>
-  <p>The clone in Part 1 is made by Kyutai’s Pocket TTS. It listens to your recording, then generates a sentence you never
-    said, frame by frame. It doesn’t write Mimi’s 2,048-entry numbers: it predicts continuous frames of its own codec, which
-    is built on Mimi’s design, and that codec’s decoder turns them into sound
-    (<a href="https://arxiv.org/abs/2509.06926">CALM paper</a>). None of your recording is copied – your voice is generated
-    again from scratch. So that you can slide the layers on the clone too, the page then has Mimi write the clone’s sound down
-    as its usual 32 layers. French and Spanish work because the codec doesn’t care about the language; only the model that
-    writes the frames has to learn it.</p>
+  <h2 class="step"><span>10</span>Voice cloning with Pocket TTS</h2>
+  <p>The clone in Part 1 is generated by Kyutai’s Pocket TTS. Given a short recording of your voice as a prompt, it
+    generates a new sentence frame by frame. Pocket TTS predicts continuous latent frames of a Mimi-like codec, with no
+    discrete tokens, and that codec’s decoder converts them to audio (<a href="https://arxiv.org/abs/2509.06926">CALM
+    paper</a>). Every output frame is generated; the recording serves only as the voice prompt. So that the layers can be adjusted
+    on the clone too, this page re-encodes the generated audio with Mimi.</p>
 
-  <p class="small" style="margin-top:40px">How Part 1 is made: every wave is Mimi really decoding the recording from layers 1 to n,
-    drawn as its loudness outline; each sound is set to the same peak level, so thin decodes sound louder than they are. That the
-    first layer holds the words and the rest the voice is known (<a href="https://arxiv.org/abs/2308.16692">SpeechTokenizer</a>,
-    <a href="https://arxiv.org/abs/2410.00037">Moshi</a>); these pages let you see and hear it.</p>
+  <p class="small" style="margin-top:40px">How Part 1 is made: every waveform is Mimi’s actual decoding of the recording from layers 1
+    to n, drawn as its amplitude envelope. Each decode is normalised to the same peak level, so decodes from few layers sound
+    louder than they are. That the first level carries mainly linguistic content and the remaining levels carry speaker and
+    acoustic detail has been reported before (<a href="https://arxiv.org/abs/2308.16692">SpeechTokenizer</a>,
+    <a href="https://arxiv.org/abs/2410.00037">Moshi</a>); these pages make it visible and audible.</p>
 
-  <p class="note">Built by Michael Kittel, an independent study, not affiliated with Kyutai. Uses Kyutai’s Mimi codec
+  <p class="note">Built by Michael Kittel as an independent study, not affiliated with Kyutai. Uses Kyutai’s Mimi codec
     (weights CC BY 4.0, code from <a href="https://github.com/kyutai-labs/moshi">kyutai-labs/moshi</a>). The poem voices were made with
     Pocket TTS and are AI-generated.</p>
-  <p class="note">Every mix here was decoded by Mimi on my laptop. In a local run the desk also records your voice and decodes any layer combination live.</p>
+  <p class="note">All mixes were decoded by Mimi on a laptop. In a local run the desk also records your voice and decodes any layer combination live.</p>
 </main>
 <script>
-// step 8: how often one moment gives away the speaker – caption alone, then caption + sketch up to each layer (data from Part 1)
+// step 8: speaker-ID accuracy from one frame – semantic level alone, then acoustic levels 2..k (data from Part 1)
 fetch("paint/data/data.json").then((r) => r.json()).then((D) => {
   const W = 640, H = 230, L = 46, R = 16, T = 14, B = 40, acc = D.voiceAcc;
   const X = (k) => L + (k - 1) / 31 * (W - L - R), Y = (p) => T + (1 - p / 0.8) * (H - T - B);
   let o = "";
   for (const p of [0, 0.2, 0.4, 0.6, 0.8]) o += `<line x1="${L}" x2="${W - R}" y1="${Y(p)}" y2="${Y(p)}" stroke="rgba(29,31,79,.1)"/><text x="${L - 8}" y="${Y(p) + 4}" text-anchor="end" fill="rgba(29,31,79,.6)">${p * 100}%</text>`;
-  o += `<line x1="${L}" x2="${W - R}" y1="${Y(D.chance)}" y2="${Y(D.chance)}" stroke="#1d1f4f" stroke-dasharray="3 4" opacity=".5"/><text x="${W - R}" y="${Y(D.chance) - 6}" text-anchor="end" fill="rgba(29,31,79,.6)">blind guess ${Math.round(D.chance * 100)}%</text>`;
+  o += `<line x1="${L}" x2="${W - R}" y1="${Y(D.chance)}" y2="${Y(D.chance)}" stroke="#1d1f4f" stroke-dasharray="3 4" opacity=".5"/><text x="${W - R}" y="${Y(D.chance) - 6}" text-anchor="end" fill="rgba(29,31,79,.6)">chance ${Math.round(D.chance * 100)}%</text>`;
   o += `<path d="${acc.paint.map((p, i) => `${i ? "L" : "M"}${X(i + 2)},${Y(p)}`).join("")}" fill="none" stroke="#ff3ea5" stroke-width="2.5"/>`;
-  o += `<circle cx="${X(1)}" cy="${Y(acc.ink)}" r="5" fill="#0a0a0a"/><text x="${X(1) + 10}" y="${Y(acc.ink) - 8}" fill="#0a0a0a">caption only ${Math.round(acc.ink * 100)}%</text>`;
-  o += `<text x="${X(32)}" y="${Y(acc.paint[30]) - 10}" text-anchor="end" fill="#ff3ea5">all of the sketch ${Math.round(acc.paint[30] * 100)}%</text>`;
+  o += `<circle cx="${X(1)}" cy="${Y(acc.ink)}" r="5" fill="#0a0a0a"/><text x="${X(1) + 10}" y="${Y(acc.ink) - 8}" fill="#0a0a0a">semantic level only ${Math.round(acc.ink * 100)}%</text>`;
+  o += `<text x="${X(32)}" y="${Y(acc.paint[30]) - 10}" text-anchor="end" fill="#ff3ea5">acoustic levels 2–32 ${Math.round(acc.paint[30] * 100)}%</text>`;
   for (const k of [1, 2, 8, 16, 32]) o += `<text x="${X(k)}" y="${H - B + 18}" text-anchor="middle" fill="rgba(29,31,79,.6)">${k}</text>`;
-  o += `<text x="${(L + W - R) / 2}" y="${H - 4}" text-anchor="middle" fill="rgba(29,31,79,.6)">layers (1 = caption, 2–32 = sketch up to that layer)</text>`;
+  o += `<text x="${(L + W - R) / 2}" y="${H - 4}" text-anchor="middle" fill="rgba(29,31,79,.6)">layers (1 = semantic level; 2–32 = acoustic levels 2 to that layer)</text>`;
   document.getElementById("chart").innerHTML = o;
 }).catch(() => {});
 </script>
-<script src="explainer.js?v=2026-12-10a"></script>
+<script src="explainer.js?v=2026-12-10b"></script>
 <script src="desk.js?v=2026-12-10b"></script>
 </body>
 </html>

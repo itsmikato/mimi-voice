@@ -32,7 +32,7 @@
 
   const root = document.getElementById("explainer");
   const W = 720, H = 470, CY = 224;
-  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Diagram of how Mimi turns sound into a caption token and 31 sketch tokens and back" }, root);
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Diagram of how Mimi encodes audio into one semantic token and up to 31 acoustic tokens per frame, and decodes them back" }, root);
 
   // --- definitions ---------------------------------------------------------------------------
   const defs = el("defs", {}, svg);
@@ -110,7 +110,7 @@
   });
   el("circle", { cx: X.enc - 12, cy: CY, r: 3, fill: C.peach, stroke: "none" }, encArt);
   label(X.enc, CY + R.enc + 20, "qname", "encoder");
-  label(X.enc, CY + R.enc + 35, "qsize", "80 ms → one point");
+  label(X.enc, CY + R.enc + 35, "qsize", "80 ms → one vector");
   step(X.enc, CY - R.enc - 16, "1");
 
   // decoder: a waveform being unpacked
@@ -128,7 +128,7 @@
   // "+": the caption and the sketch are added before decoding
   el("circle", { cx: X.plus, cy: CY, r: 13, fill: "#fff", stroke: "#1d1f4f", "stroke-width": 1.5 }, svg);
   label(X.plus, CY + 5.5, "qname", "+");
-  label(X.plus, CY + 32, "qsize", "added");
+  label(X.plus, CY + 32, "qsize", "summed");
 
   // --- a space: navy circle, faint dots for its 2,048 entries --------------------------------
   function space(S, id, seed) {
@@ -145,10 +145,10 @@
     return inside;
   }
   const mIn = space(MS, "meaning-clip", 101), sIn = space(SS, "sound-clip", 701);
-  label(MS.x, MS.y - MS.r - 24, "qname", "caption: what is said");
-  label(MS.x, MS.y - MS.r - 10, "qsize", "layer 1 · 1 pick of 2,048");
-  label(SS.x, SS.y + SS.r + 18, "qname", "sketch: how it sounds");
-  label(SS.x, SS.y + SS.r + 32, "qsize", "layers 2–32 · each finer");
+  label(MS.x, MS.y - MS.r - 24, "qname", "semantic level (meaning)");
+  label(MS.x, MS.y - MS.r - 10, "qsize", "layer 1 · 1 of 2,048 entries");
+  label(SS.x, SS.y + SS.r + 18, "qname", "acoustic levels (RVQ)");
+  label(SS.x, SS.y + SS.r + 32, "qsize", "layers 2–32 · residual steps");
   const missText = label(SS.x, SS.y + SS.r + 46, "qsize", "");
   step(MS.x - MS.r * 0.72 - 12, MS.y - MS.r * 0.72 - 10, "2");
   step(SS.x - SS.r * 0.72 - 12, SS.y + SS.r * 0.72 + 10, "3");
@@ -163,7 +163,7 @@
   el("circle", { cx: O.x, cy: O.y, r: 3, fill: C.cream, opacity: 0.7 }, sIn);
   label(O.x, O.y + 18, "qlabel light", "start", "middle", sIn);
   const target = el("circle", { cx: T.x, cy: T.y, r: 7, fill: "none", stroke: C.coral, "stroke-width": 2 }, sIn);
-  label(T.x - 12, T.y - 11, "qlabel light", "the real sound", "end", sIn);
+  label(T.x - 12, T.y - 11, "qlabel light", "encoder output", "end", sIn);
 
   // ideal chain for layers 2–32: what is left after j layers shrinks gently (illustrative)
   const ideal = [null];
@@ -224,7 +224,7 @@
     }
     end = { x, y };
     const miss = Math.hypot(T.x - x, T.y - y) / D0;
-    missText.textContent = st.orig ? "the original: nothing left out" : any ? `left to fix: ${Math.round(miss * 100)} %` : "no sketch: the decoder guesses";
+    missText.textContent = st.orig ? "the original: nothing left out" : any ? `residual left: ${Math.round(miss * 100)} %` : "layer 1 only: decoder estimates";
     cells.forEach((c, k) => c.setAttribute("opacity", isOn(k) ? 1 : 0.13));
     document.querySelectorAll("#explainer-n button").forEach((b) => b.classList.toggle("on", st.solo == null && st.meaning && !st.orig && +b.dataset.n === st.n));
   }
