@@ -20,3 +20,24 @@ jobs:
       - uses: actions/checkout@v7
       - name: Desk data and mixes
         run: python3 tests/test_desk_data.py
+
+  # The guided demo in a real browser: the sample voice through all six steps (loop, slider, buttons), on desktop and
+  # phone size, plus Part 2's layout. No server or microphone needed (tests/e2e/sample.mjs, ~1–2 min).
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Install playwright-core
+        working-directory: tests/e2e
+        run: npm ci
+      - name: Serve the pages
+        run: |
+          python3 -m http.server 8798 >/dev/null 2>&1 &
+          for i in $(seq 40); do curl -sf http://localhost:8798/paint/ >/dev/null && break; sleep 0.5; done
+      - name: Sample voice and Part 2
+        working-directory: tests/e2e
+        run: node sample.mjs

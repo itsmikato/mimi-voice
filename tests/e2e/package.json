@@ -1,0 +1,8 @@
+{
+  "private": true,
+  "description": "Browser tests for the Mimi demo (Part 1 guided flow, Part 2 layout). See README.md.",
+  "type": "module",
+  "dependencies": {
+    "playwright-core": "1.65.2"
+  }
+}

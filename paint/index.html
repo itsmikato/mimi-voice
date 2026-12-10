@@ -71,7 +71,7 @@
   .count { font: 600 22px/1.35 "Inter", sans-serif; margin: 18px 0 4px; }
   .count small { display: block; font: 13px "Mono", monospace; opacity: .65; font-weight: 400; margin-top: 2px; }
   @media (max-width: 520px) { .count { font-size: 18px; } }
-  .pill:disabled { opacity: .45; cursor: wait; }
+  .pill:disabled { opacity: .45; cursor: wait; } #sample:disabled { opacity: .45; cursor: wait; }
   #sayfader { margin-top: 10px; }
   .gist { font-size: 15px; margin: 6px 0 0; opacity: .85; }
   .later { display: none !important; }
@@ -197,7 +197,7 @@
     <div class="recbox" id="recbox">
       <ol class="steps mono" id="steps" hidden><li>Record yourself</li><li>Hear yourself</li><li>Hear Mimi’s copy</li><li>Slide the layers</li><li>Your clone ↓</li></ol>
       <button class="pill rec" id="record" disabled>● Record your voice</button>
-      <button class="linkish mono" id="sample">or try a sample voice</button>
+      <button class="linkish mono" id="sample" disabled>or try a sample voice</button>
       <button class="pill rec" id="next" hidden></button>
       <span id="recnote" class="mono">say any sentence, up to 6 s</span>
       <a class="linkish mono" id="all" href="../">just the technical details? read the full article →</a>
@@ -252,6 +252,6 @@
   </section>
 
 </main>
-<script src="paint.js?v=2026-12-10q"></script>
+<script src="paint.js?v=2026-12-11a"></script>
 </body>
 </html>

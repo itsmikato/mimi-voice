@@ -232,29 +232,66 @@
     }
     return master.get(c);
   }
-  function out(c, src, n) { const g = c.createGain(); g.gain.value = level(n) * Math.min(30, 0.95 / peakOf(src.buffer)); src.connect(g); g.connect(bus(c)); }
+  function out(c, src, n) { const g = c.createGain(); g.gain.value = level(n) * Math.min(30, 0.95 / peakOf(src.buffer)); src.connect(g); g.connect(bus(c)); return g; }
   const stop_ = () => Math.max(...D.stops.filter((x) => x <= Math.max(1, S.n)));
+  function fetchAudio(k, url) {                                            // cached; a failed fetch is forgotten, so it is tried again
+    if (!cache.has(k)) cache.set(k, fetch(url).then((x) => { if (!x.ok) throw new Error(x.status); return x.arrayBuffer(); })
+      .then((b) => audio().decodeAudioData(b)).catch((e) => { cache.delete(k); throw e; }));
+    return cache.get(k);
+  }
   function load(r, orig = false) {                                        // orig: the recording itself, not a decode
     if (!orig && !S.ink && S.n < 2) return Promise.resolve(null);          // no caption and no sketch: nothing to hear
     const key = orig ? `${r.s}-${r.v}-orig` : S.ink ? `${r.s}-${r.v}-${stop_()}` : `${r.s}-${r.v}-s${stop_()}`;   // ink off: the sketch alone
     if (r.id) { const k = orig ? "orig" : S.ink ? `${S.n}` : `s${S.n}`, ck = `${r.id}-${k}`;   // the server decodes any n
-      if (!cache.has(ck)) cache.set(ck, fetch(`${SERVER}/api/audio?id=${r.id}&key=${k}`).then((x) => x.arrayBuffer()).then((b) => audio().decodeAudioData(b)));
-      return cache.get(ck); }
-    if (!cache.has(key)) cache.set(key, fetch(`data/audio/${key}.m4a`).then((x) => x.arrayBuffer()).then((b) => audio().decodeAudioData(b)));
-    return cache.get(key);
+      return fetchAudio(ck, `${SERVER}/api/audio?id=${r.id}&key=${k}`); }
+    return fetchAudio(key, `data/audio/${key}.m4a`);
+  }
+  function playUI(on, copy = on) {
+    document.querySelectorAll(".play").forEach((b) => b.textContent = on ? "■\uFE0E" : "▶\uFE0E");
+    document.querySelectorAll(".guide .pill").forEach((b) => { if (/Mimi’s copy/.test(b.textContent)) b.textContent = `${copy ? "■\uFE0E" : "▶\uFE0E"} Mimi’s copy`; });
   }
   function stopAll() {
     playing.forEach((p, i) => { if (p) { try { p.src.stop(); } catch {} playing[i] = null; } });
-    document.querySelectorAll(".play").forEach((b) => b.textContent = "▶\uFE0E");
+    playUI(false);
   }
-  async function play(i, then, orig = false) {
-    if (playing[i] && ctx && ctx.state === "running") { stopAll(); return render(); }   // a context not running yet: restart, don't stop
+  // Mimi's copy: pressing play loops the sentence until stop; moving the slider meanwhile swaps to the new number of
+  // layers at the same moment of the sentence (a short crossfade), so the voice changes live. Played by itself
+  // (after a step, after letting go of the slider) it runs once.
+  async function play(i, then, orig = false, once = false) {
+    // the same sound again: stop. The other one (original vs copy), or a context not running yet: (re)start
+    if (playing[i] && ctx && ctx.state === "running" && playing[i].orig === orig) { stopAll(); return render(); }
     stopAll();
     const c = audio(); c.resume(); const r = rec(S.s, S.v[i]); const b = await load(r, orig); if (!b) return then && then();
-    const src = c.createBufferSource(); src.buffer = b; out(c, src, orig ? 32 : S.n); src.start();
-    playing[i] = { src, t0: c.currentTime };
-    rows[i].querySelector(".play").textContent = "■\uFE0E";
-    src.onended = () => { if (playing[i] && playing[i].src === src) { playing[i] = null; rows[i].querySelector(".play").textContent = "▶\uFE0E"; render(); if (then) then(); } };
+    if (playing[i]) return;                                       // a second tap while loading started it already
+    start(i, c, b, orig ? 32 : S.n, 0, !orig && !once, 0, then); playing[i].orig = orig;
+    playUI(true, !orig);
+    if (!orig && !once && r.id && S.ink) for (const k of D.stops) fetchAudio(`${r.id}-${k}`, `${SERVER}/api/audio?id=${r.id}&key=${k}`).catch(() => {});   // your voice: the main stops ready for the slider
+  }
+  function start(i, c, b, n, at, loop, fade, then) {
+    const src = c.createBufferSource(); src.buffer = b; src.loop = loop; const g = out(c, src, n), full = g.gain.value, t = c.currentTime;
+    if (fade) { g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(full, t + fade); }
+    src.start(t, at % b.duration);
+    playing[i] = { src, g, b, loop, full, orig: false, t0: t - at % b.duration, fadeEnd: t + (fade || 0) };
+    src.onended = () => { if (playing[i] && playing[i].src === src) { playing[i] = null; playUI(false); render(); if (then) then(); } };
+  }
+  // the slider moved while Mimi's copy plays: fetch the new version (latest position wins) and crossfade into it
+  let swapping = false;
+  async function swap(i) {
+    if (swapping) return; swapping = true;
+    try {
+      for (let want = null; playing[i] && want !== `${S.n}${S.ink}`;) {
+        want = `${S.n}${S.ink}`; const n = S.n;
+        const b = await load(rec(S.s, S.v[i])).catch(() => null), p = playing[i];
+        if (!p) break;
+        if (!b) { stopAll(); render(); break; }                    // nothing to hear at this setting
+        if (b === p.b) continue;                                    // the same file (sample voices have 6 of them)
+        const c = audio(), t = c.currentTime, at = (t - p.t0) % p.b.duration;
+        const now = t < p.fadeEnd ? p.full * (1 - (p.fadeEnd - t) / 0.06) : p.full;   // mid fade-in: where it really is (Safari's .value lags)
+        p.g.gain.cancelScheduledValues(t); p.g.gain.setValueAtTime(Math.max(0, now), t); p.g.gain.linearRampToValueAtTime(0, t + 0.06);
+        p.src.onended = null; try { p.src.stop(t + 0.07); } catch {}
+        start(i, c, b, n, Math.min(at, b.duration - 0.01), p.loop, 0.06);
+      }
+    } finally { swapping = false; }
   }
 
   // ---------- page ----------
@@ -276,12 +313,12 @@
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.05, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
     o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + 0.06);
   }
-  $("n").addEventListener("input", () => tick("n", +$("n").value));
-  $("n").oninput = () => { S.n = +$("n").value; stopAll(); morph();
+  $("n").addEventListener("input", () => { if (playing[0] && !playing[0].orig) lastTick.n = +$("n").value; else tick("n", +$("n").value); });   // no ticks over the voice
+  $("n").oninput = () => { S.n = +$("n").value; if (playing[0] && !playing[0].orig && step >= 2) swap(0); else stopAll(); morph();
     document.body.classList.add("touched");
     if (!showAll && step >= 2 && step <= 4) { const g = $("say1"), t = g.querySelector("p"), f = g.querySelector(".fig");
       if (t && step <= 3) t.innerHTML = slideText(S.n); if (f) f.innerHTML = figStack(S.n); } };   // live, no glide: it would catch the drag
-  $("n").onchange = () => { if (step >= 2) { play(0); if (step === 2) guide(3); } };
+  $("n").onchange = () => { if (step >= 2) { if (!playing[0]) play(0, null, false, true); if (step === 2) guide(3); } };
   // the wave glides to the new number of layers instead of jumping
   let morphing = false;
   function morph() {
@@ -359,7 +396,7 @@
   document.querySelectorAll("#stops [data-n]").forEach((b) => b.onclick = () => {
     if (!S.ink) $("ink").click();                              // the stops describe caption + sketch
     $("n").value = b.dataset.n; $("n").dispatchEvent(new Event("input")); $("n").dispatchEvent(new Event("change"));
-    if (step < 3) play(0);
+    if (step < 3 && !playing[0]) play(0, null, false, true);
   });
   function label(n) {
     if (n === 0) return "nothing yet";
@@ -381,7 +418,7 @@
     if (A !== base) { base = A; placed.clear(); }                // one row: every recording at its own length
     [A].forEach((r, i) => {
       if (!rows[i].querySelector("canvas").clientWidth) return;   // still hidden: drawn once it shows
-      const p = playing[i], now = p ? audio().currentTime - p.t0 : Infinity;   // while spoken: paint up to this moment
+      const p = playing[i], now = p ? (p.loop ? (audio().currentTime - p.t0) % p.b.duration : audio().currentTime - p.t0) : Infinity;   // while spoken: paint up to this moment
       paint(rows[i].querySelector("canvas"), r, S.n, now, null);
     });
   }
@@ -571,7 +608,7 @@
       }
     }
     wprog.done(); rows.forEach((row) => row.querySelector("select").value = S.v[0]); views.forEach((v) => v.key = null);
-    render(); guide(4); setTimeout(() => play(0), 400);
+    render(); guide(4); setTimeout(() => { if (!playing[0]) play(0, null, false, true); }, 400);
   }
   function backToYou() {
     stopAll(); S.s = orig.s; S.v = [orig.v]; rows.forEach((row) => row.querySelector("select").value = orig.v);
@@ -582,6 +619,7 @@
     const more = (canClone && lastId) || fromSample;                    // a clone, or the sample voice saying more
     const you = fromSample ? D.voices[sampleV] : "you", yours = fromSample ? `${D.voices[sampleV]}’s` : "your";
     if (n >= 4 && step >= 1 && step <= 3 && S.v[0] === orig.v && S.s === orig.s) snapWave();   // leaving your voice: keep its full-colour wave for the card
+    if (n >= 5 || n < 2) stopAll();                                   // the loop belongs to steps 2–4
     if (n === 5) $("sayn").value = S.n;                          // French and Spanish: as many layers as you chose
     progress(n);
     if (n >= 1) $("live").hidden = true;                          // the recording's own wave: gone once Mimi's is there
@@ -597,7 +635,7 @@
     else if (!same && n >= 1 && n <= 3) into("say1");
     if (n === 1) setTimeout(() => { drawOrig(); if (origFresh) { origFresh = false; playOrig(); } }, 450);   // first the original, as the microphone heard it
     if (n !== 1) stopOrig();
-    if (!same && n === 2) compare("extract", () => play(0)); else if (n === 3 && !cmp.on) compare("show");
+    if (!same && n === 2) compare("extract", () => { if (!playing[0]) play(0, null, false, true); });   // unless a tap started it meanwhile else if (n === 3 && !cmp.on) compare("show");
     if (n !== 2 && n !== 3) uncompare();
     if (!same && n === 4) into("say1");
     if (!same && n === 6) setTimeout(() => scrollTo({ top: 0, behavior: "smooth" }), 60);   // a new phase: from its top
@@ -613,12 +651,12 @@
       if (n === 0) guideBox = null;
       if (n === 1) tell("say1", `<b>This is ${fromSample ? `${you}’s recording` : "your recording"}</b>, just as the microphone heard it: 24,000 numbers a second, one for every tiny step of the sound wave. Listen to it once more – then let Mimi make its copy.`,
         [["▶\uFE0E Listen again", playOrig], ["Make Mimi’s copy →", makeCopy, true]], figRaw());
-      if (n === 2) tell("say1", `<b>Mimi’s copy</b>, below the original: ${yours} voice rebuilt from nothing but numbers, 12.5 moments a second, each a stack of up to 32. Play both: can you hear a difference? Hardly – yet the copy needs only 400 numbers a second instead of 24,000. <b>The colours are the voice:</b> each moment is coloured by its numbers, so moments that sound alike get alike colours. Now drag the slider down – when ${fromSample ? `does ${you} stop sounding like ${you}` : "do you stop sounding like you"}?`,
+      if (n === 2) tell("say1", `<b>Mimi’s copy</b>, below the original: ${yours} voice rebuilt from nothing but numbers, 12.5 moments a second, each a stack of up to 32. Play both: can you hear a difference? Hardly – yet the copy needs only 400 numbers a second instead of 24,000. <b>The colours are the voice:</b> each moment is coloured by its numbers, so moments that sound alike get alike colours. Press ▶\uFE0E Mimi’s copy – it repeats – and drag the slider down while it plays: when ${fromSample ? `does ${you} stop sounding like ${you}` : "do you stop sounding like you"}?`,
         [["▶\uFE0E Original", () => play(0, null, true)], ["▶\uFE0E Mimi’s copy", () => play(0), true], ["⇅ Lay them on top", () => compare()]], figCompare());
       if (n === 3) tell("say1", slideText(S.n),
-        [["⇅ Lay on top of the original", () => compare()], more ? [fromSample ? `${you} says something new →` : "Your clone →", goClone, true] : ["Finish →", () => guide(6), true]], figStack(S.n));
-      if (n === 4) tell("say1", `${fromSample ? `${you} again – a new sentence,` : "Your voice, saying something you never said –"} generated by Pocket TTS, frame by frame, in a codec built like Mimi – then written down by Mimi as numbers again. Slide the layers here too.`,
-        [["← back", backToYou], ["French and Spanish →", () => guide(5), true]], figStack(S.n));
+        [["▶\uFE0E Mimi’s copy", () => play(0)], ["⇅ Lay on top of the original", () => compare()], more ? [fromSample ? `${you} says something new →` : "Your clone →", goClone, true] : ["Finish →", () => guide(6), true]], figStack(S.n));
+      if (n === 4) tell("say1", `${fromSample ? `${you} again – a new sentence,` : "Your voice, saying something you never said –"} generated by Pocket TTS, frame by frame, in a codec built like Mimi – then written down by Mimi as numbers again. Press play, it repeats – slide the layers while it plays.`,
+        [["▶\uFE0E Mimi’s copy", () => play(0)], ["← back", backToYou], ["French and Spanish →", () => guide(5), true]], figStack(S.n));
       if (n === 5) tell("say3", "Mimi’s numbers don’t know which language they carry: Mimi writes French down as easily as English. So the same voice can speak French and Spanish – only Pocket TTS needs a model for each language.",
         [["← back", () => guide(4)], ["Finish →", () => guide(6), true]], figLang());
       if (n === 6) guideBox = null;
@@ -913,6 +951,7 @@
   addEventListener("resize", () => drawOrig());
   // no microphone (or no wish to use it): a built-in voice takes the same path
   // (its recording and every decode are files on the page, so it needs no server)
+  $("sample").disabled = false;                                 // it starts disabled: a tap before the data loaded did nothing
   $("sample").onclick = async () => {
     stopAll(); audio().resume();
     const v = [4, 1, 10, 9][Math.floor(Math.random() * 4)];
