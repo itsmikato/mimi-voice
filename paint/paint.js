@@ -151,7 +151,8 @@
     const k = cmp.on && cmp.r === r ? cmp : null, sp = k ? k.split : 0;
     if (!k) { g.drawImage(v.pc, 0, 0); if (S.ink) g.drawImage(v.ic, 0, 0); return; }
     // step 2: the original and Mimi's copy, first one above the other, then laid on top of each other
-    const sc = 1 - 0.5 * sp, cCopy = v.H * (0.5 + 0.25 * sp), cOrig = v.H * (0.5 - 0.25 * sp);
+    // apart, each wave gets its own half with a band on top for its label (on a phone the peaks reached the text)
+    const band = 22 * (v.W / v.w), sc = 1 - sp * (0.5 + band / v.H), cCopy = v.H * (0.5 + 0.25 * sp) + sp * band / 2, cOrig = v.H * (0.5 - 0.25 * sp) + sp * band / 2;
     g.drawImage(v.pc, 0, cCopy - v.H * sc / 2, v.W, v.H * sc);
     if (k.env) {
       const dpr = v.W / v.w, { cw, X } = geo(r, v.w), B = D.waves.bins, A = v.h * 0.44 * sc * dpr, T = k.env.length;
@@ -161,7 +162,7 @@
       g.fillStyle = `rgba(10,10,10,${(0.92 * k.fill).toFixed(3)})`; g.fill();
       g.strokeStyle = "#0a0a0a"; g.lineWidth = 1.4 * dpr; g.lineJoin = "round"; g.stroke();
       g.font = `${11 * dpr}px Mono, monospace`; g.fillStyle = `rgba(29,31,79,${(0.8 * Math.min(1, sp * 1.5)).toFixed(3)})`;
-      g.fillText("the original", 16 * dpr, 16 * dpr); g.fillText(`Mimi’s copy · ${S.n} layer${S.n === 1 ? "" : "s"}`, 16 * dpr, v.H / 2 + 22 * dpr);
+      g.fillText("the original", 16 * dpr, 15 * dpr); g.fillText(`Mimi’s copy · ${S.n} layer${S.n === 1 ? "" : "s"}`, 16 * dpr, v.H / 2 + 15 * dpr);
       if (sp < 0.05 && k.fill < 0.1) { g.fillStyle = "rgba(29,31,79,.8)"; g.fillText(`black line: the original · colour: Mimi’s copy, ${S.n} layer${S.n === 1 ? "" : "s"}`, 16 * dpr, 16 * dpr); }
     }
   }
@@ -214,7 +215,24 @@
   for (const ev of ["touchend", "click"]) addEventListener(ev, wake, true);
   // every decode is set to the same peak, so the buzzy caption-only version (1 layer) sounds loudest: play it quieter
   const level = (n) => n <= 1 ? 0.45 : 1;
-  function out(c, src, n) { const g = c.createGain(); g.gain.value = level(n); src.connect(g); g.connect(c.destination); }
+  // every sound to the same peak first (your raw take is quiet: the microphone runs without auto gain), then a gentle
+  // compressor and a boost, so phones play it loud without clipping
+  const peaks = new WeakMap();
+  function peakOf(b) {
+    if (!peaks.has(b)) { const x = b.getChannelData(0); let m = 1e-4; for (let i = 0; i < x.length; i += 3) m = Math.max(m, Math.abs(x[i])); peaks.set(b, m); }
+    return peaks.get(b);
+  }
+  const master = new WeakMap();
+  function bus(c) {
+    if (!master.has(c)) {
+      const k = c.createDynamicsCompressor(); k.threshold.value = -20; k.knee.value = 8; k.ratio.value = 4; k.attack.value = 0.003; k.release.value = 0.25;
+      const g = c.createGain(); g.gain.value = 1.9; k.connect(g);
+      const lim = c.createDynamicsCompressor(); lim.threshold.value = -1.5; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.001; lim.release.value = 0.08;
+      const trim = c.createGain(); trim.gain.value = 0.97; g.connect(lim); lim.connect(trim); trim.connect(c.destination); master.set(c, k);   // a limiter last: no clipping
+    }
+    return master.get(c);
+  }
+  function out(c, src, n) { const g = c.createGain(); g.gain.value = level(n) * Math.min(30, 0.95 / peakOf(src.buffer)); src.connect(g); g.connect(bus(c)); }
   const stop_ = () => Math.max(...D.stops.filter((x) => x <= Math.max(1, S.n)));
   function load(r, orig = false) {                                        // orig: the recording itself, not a decode
     if (!orig && !S.ink && S.n < 2) return Promise.resolve(null);          // no caption and no sketch: nothing to hear
