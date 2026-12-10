@@ -206,6 +206,12 @@
   // ---------- audio ----------
   let ctx = null; const cache = new Map();
   const audio = () => ctx || (ctx = new (window.AudioContext || window.webkitAudioContext)());
+  // iPhone: switching the audio session back after a take can leave the old audio context frozen (sounds "start" but
+  // its clock never moves: no sound, and the copy, which draws as it plays, stays empty). So after a take the page
+  // starts a fresh one, and every tap wakes it (iOS only lets audio start inside a tap).
+  function freshAudio() { const old = ctx; ctx = null; try { tapReady = null; } catch {} if (old) setTimeout(() => { try { old.close(); } catch {} }, 0); audio().resume(); }
+  const wake = () => { if (ctx && ctx.state !== "running") { if (ctx.state === "closed" || ctx.state === "interrupted") freshAudio(); else ctx.resume(); } };
+  for (const ev of ["touchend", "click"]) addEventListener(ev, wake, true);
   // every decode is set to the same peak, so the buzzy caption-only version (1 layer) sounds loudest: play it quieter
   const level = (n) => n <= 1 ? 0.45 : 1;
   function out(c, src, n) { const g = c.createGain(); g.gain.value = level(n); src.connect(g); g.connect(c.destination); }
@@ -768,6 +774,7 @@
         for (let i = 0; i + h <= n; i += h) { let e = 0; for (let j = i; j < i + h; j++) e += d[j] * d[j]; lv.push(Math.round(10 * Math.log10(e / h + 1e-12))); }
         showDebug(`${lastTake} · agc ${st.autoGainControl} ec ${st.echoCancellation} ns ${st.noiseSuppression} mic ${st.sampleRate || "?"} Hz · ${sess} · ${tap.port ? "worklet" : "script"} · dB ${lv.join(" ")}`);
       }
+      if ((navigator.audioSession && !MAC_SAFARI) || /iP(hone|ad|od)/.test(navigator.userAgent)) { stopAll(); freshAudio(); }   // after the session switch: a fresh context (see audio())
       submit(async () => buf, s);
     } };
     glide(() => { btn.className = "pill rec on"; btn.textContent = "■ Stop"; $("sample").hidden = true; document.body.classList.add("asked", "go"); });
