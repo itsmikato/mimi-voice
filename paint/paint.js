@@ -24,7 +24,8 @@
       -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s];
     return lin.map((x) => Math.round(255 * Math.max(0, Math.min(1, x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055))));
   }
-  const deep = (r, k, f) => { const [p, q, z] = r.paint[k - 1][f]; return oklab(0.42 + 0.22 * (z / 255), 0.4 * (p / 255 - 0.5), 0.4 * (q / 255 - 0.5)); };
+  const deep = (r, k, f) => { const [p, q, z] = r.paint[k - 1][f], h = Math.atan2(q / 255 - 0.5, p / 255 - 0.5), C = 0.24 + 0.08 * (z / 255);
+    return oklab(0.72 + 0.12 * (z / 255), C * Math.cos(h), C * Math.sin(h)); };   // neon: the hue is the numbers', always at full colour
 
   // ---------- drawing ----------
   // Every mark is drawn from a random generator seeded by its layer and token, so the same token
@@ -122,7 +123,7 @@
         for (let j = 0; j <= B; j++) { const v = show ? val(f * B + j) * A : 0, x = xs(f, j); up.push([x, mid - v]); dn.push([x, mid + v]); tgt.push([x, Math.pow(full(f * B + j), 0.8) * A]); }
         if (show) {
           g.beginPath(); up.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); dn.reverse().forEach(([x, y]) => g.lineTo(x, y)); g.closePath();
-          g.fillStyle = rgbs(col); g.globalAlpha = 0.85; g.fill(); g.globalAlpha = 1;
+          g.fillStyle = rgbs(col); g.fill();
         }
         g.strokeStyle = "rgba(25,27,63,.45)"; g.lineWidth = 0.8;                  // the 32-layer target, above and below
         for (const sgn of [-1, 1]) { g.beginPath(); tgt.forEach(([x, v], i) => i ? g.lineTo(x, mid + sgn * v) : g.moveTo(x, mid + sgn * v)); g.stroke(); }
@@ -144,14 +145,60 @@
       if (m.k === 0) { if (n >= 1) m.draw(v.ig, sharedSet && sharedSet.has(m.f) ? "#d8402f" : "#191b3f"); }
       else m.draw(v.pg);
     }
-    const g = cv.getContext("2d"), P = paper(v.W, v.H);
+    const g = cv.getContext("2d");
     g.setTransform(1, 0, 0, 1, 0, 0);
-    g.globalCompositeOperation = "source-over"; g.globalAlpha = 1; g.drawImage(P, 0, 0);
-    g.drawImage(v.pc, 0, 0);
-    g.globalCompositeOperation = "multiply"; g.globalAlpha = 0.6; g.drawImage(P, 0, 0);   // the paper's grain shows through the paint
-    g.globalCompositeOperation = "source-over"; g.globalAlpha = 1;
-    if (S.ink) g.drawImage(v.ic, 0, 0);
+    g.globalCompositeOperation = "source-over"; g.globalAlpha = 1; g.fillStyle = "#fff"; g.fillRect(0, 0, v.W, v.H);   // white ground
+    const k = cmp.on && cmp.r === r ? cmp : null, sp = k ? k.split : 0;
+    if (!k) { g.drawImage(v.pc, 0, 0); if (S.ink) g.drawImage(v.ic, 0, 0); return; }
+    // step 2: the original and Mimi's copy, first one above the other, then laid on top of each other
+    const sc = 1 - 0.5 * sp, cCopy = v.H * (0.5 + 0.25 * sp), cOrig = v.H * (0.5 - 0.25 * sp);
+    g.drawImage(v.pc, 0, cCopy - v.H * sc / 2, v.W, v.H * sc);
+    if (k.env) {
+      const dpr = v.W / v.w, { cw, X } = geo(r, v.w), B = D.waves.bins, A = v.h * 0.44 * sc * dpr, T = k.env.length;
+      const pts = []; for (let f = 0; f < r.frames; f++) for (let j = 0; j <= B; j++) pts.push([(X(f) + (j / B - 0.5) * cw) * dpr, Math.pow(k.env[Math.min(f * B + j, T - 1)], 0.8) * A]);
+      g.beginPath(); pts.forEach(([x, a], i) => i ? g.lineTo(x, cOrig - a) : g.moveTo(x, cOrig - a));
+      for (let i = pts.length - 1; i >= 0; i--) g.lineTo(pts[i][0], cOrig + pts[i][1]); g.closePath();
+      g.fillStyle = `rgba(10,10,10,${(0.92 * k.fill).toFixed(3)})`; g.fill();
+      g.strokeStyle = "#0a0a0a"; g.lineWidth = 1.4 * dpr; g.lineJoin = "round"; g.stroke();
+      g.font = `${11 * dpr}px Mono, monospace`; g.fillStyle = `rgba(29,31,79,${(0.8 * Math.min(1, sp * 1.5)).toFixed(3)})`;
+      g.fillText("the original", 16 * dpr, 16 * dpr); g.fillText(`Mimi’s copy · ${S.n} layer${S.n === 1 ? "" : "s"}`, 16 * dpr, v.H / 2 + 22 * dpr);
+      if (sp < 0.05 && k.fill < 0.1) { g.fillStyle = "rgba(29,31,79,.8)"; g.fillText(`black line: the original · colour: Mimi’s copy, ${S.n} layer${S.n === 1 ? "" : "s"}`, 16 * dpr, 16 * dpr); }
+    }
   }
+  // the original's loudness outline, made like Mimi's (the loudest sample in every 1/12 of a moment), at the same scale
+  const cmp = { on: false, r: null, env: null, split: 1, fill: 0, run: 0 }, envs = new Map();
+  async function envFor(r) {
+    if (!envs.has(r)) envs.set(r, (async () => {
+      await waves(); const b = await load(r, true), x = b.getChannelData(0), B = D.waves.bins, T = r.frames * B, per = b.sampleRate * 0.08 / B;
+      const env = new Float32Array(T); let mx = 1e-9;
+      for (let i = 0; i < T; i++) { let m = 0; for (let j = Math.floor(i * per), e = Math.min(x.length, Math.floor((i + 1) * per)); j < e; j++) m = Math.max(m, Math.abs(x[j])); env[i] = m; mx = Math.max(mx, m); }
+      const ri = D.recordings.indexOf(r); let full = 0; for (let i = 0; i < T; i++) full = Math.max(full, WV[D.waves.offsets[ri] + 31 * T + i] / 255);
+      for (let i = 0; i < T; i++) env[i] = env[i] / mx * full;
+      return env;
+    })());
+    return envs.get(r);
+  }
+  // steps 2–3: the original above, Mimi's copy below. "extract": the copy sweeps out of the original into its place;
+  // "again": the two laid on top of each other for a few seconds, at whatever number of layers the slider is on
+  async function compare(mode = "again", then) {
+    const r = rec(S.s, S.v[0]); if (!r) return;
+    let env; try { env = await envFor(r); } catch { return; }
+    const run = ++cmp.run; if (mode === "extract") stopAll(); cmp.on = true; cmp.r = r; cmp.env = env;
+    const ease = (t) => t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
+    const segs = mode === "extract" ? [[400, 0, 0, 1, 1], [1600, 0, 1, 1, 1]]      // out of the original, into its place below
+      : mode === "show" ? [[1, 1, 1, 1, 1]]                                         // just the two, one above the other
+      : [[1000, 1, 0, 1, 0], [5000, 0, 0, 0, 0], [1000, 0, 1, 0, 1]];              // laid on top for 5 s, then apart again
+    // [ms, split from, to, fill from, to]
+    const t0 = performance.now();
+    (function go() {
+      if (cmp.run !== run || !cmp.on) return;
+      let t = performance.now() - t0, k = 0; while (k < segs.length - 1 && t > segs[k][0]) { t -= segs[k][0]; k++; }
+      const [d, s0, s1, f0, f1] = segs[k], e = ease(Math.min(1, t / d));
+      cmp.split = s0 + (s1 - s0) * e; cmp.fill = f0 + (f1 - f0) * e; render();
+      if (k < segs.length - 1 || t < d) requestAnimationFrame(go); else if (then) then();
+    })();
+  }
+  function uncompare() { if (cmp.on) { cmp.on = false; render(); } }
 
 
   // ---------- audio ----------
@@ -205,7 +252,9 @@
   }
   $("n").addEventListener("input", () => tick("n", +$("n").value));
   $("n").oninput = () => { S.n = +$("n").value; stopAll(); morph();
-    if (!showAll && (step === 2 || step === 3)) { const t = $("say1").firstChild; if (t) t.innerHTML = slideText(S.n); } };   // live, no glide: it would catch the drag
+    document.body.classList.add("touched");
+    if (!showAll && step >= 2 && step <= 4) { const g = $("say1"), t = g.querySelector("p"), f = g.querySelector(".fig");
+      if (t && step <= 3) t.innerHTML = slideText(S.n); if (f) f.innerHTML = figStack(S.n); } };   // live, no glide: it would catch the drag
   $("n").onchange = () => { if (step >= 2) { play(0); if (step === 2) guide(3); } };
   // the wave glides to the new number of layers instead of jumping
   let morphing = false;
@@ -257,6 +306,7 @@
 
   // speaker guess from one moment: ink alone, then paint up to each layer
   function chart() {
+    if (!$("chart")) return;
     const W = 640, H = 230, L = 46, R = 16, T = 14, B = 40, acc = D.voiceAcc;
     const X = (k) => L + (k - 1) / 31 * (W - L - R), Y = (p) => T + (1 - p / 0.8) * (H - T - B);
     let o = "";
@@ -293,8 +343,9 @@
   }
   let lastN = null;
   function render() {
-    $("text").className = ""; $("text").textContent = fromSample || (rec(S.s, YOU) && S.v[0] !== YOU) ? `“${D.sentences[S.s]}”`
-      : !rec(S.s, YOU) ? `Say any sentence you like – for example: “${D.sentences[S.s]}”` : "Your sentence, as Mimi writes it down";
+    $("text").className = ""; $("text").textContent = fromSample || S.v[0] === CLONE || (rec(S.s, YOU) && S.v[0] !== YOU) ? `“${D.sentences[S.s]}”`
+      : !rec(S.s, YOU) && !origBuf ? `Say any sentence you like – for example: “${D.sentences[S.s]}”`
+      : document.body.dataset.step === "1" ? "Your sentence, as the microphone heard it" : "Your sentence, as Mimi writes it down";
     const nk = `${S.n}${S.ink}${S.v[0]}${fromSample}${!!rec(S.s, S.v[0])}`; if (nk !== lastN) { lastN = nk; chart(); size(); }   // not every morph frame
     const r0 = rec(S.s, S.v[0]); $("dl").hidden = !(r0 && r0.id) || (!S.ink && S.n < 2);
     $("ink").textContent = S.ink ? "Caption on" : "Caption off";
@@ -314,6 +365,8 @@
   const SERVER = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? "http://localhost:7860" : "https://itsmikato-mimi-voice.hf.space";
   const YOU = D.voices.length, CLONE = YOU + 1; let closest = null, canClone = false, lastId = null, lastS = 0;
   let fromSample = false, sampleV = null;          // the sample voice instead of a recording
+  let origBuf = null, copyJob = null, origPlay = null, origFresh = false;
+  let orig = { s: 0, v: 0 };                        // the recording the path started from (the clone comes later)
   // the record button shows once the server answers; a sleeping Space takes up to a minute to wake, so keep asking
   // meanwhile the sample voice works without it
   (async () => {
@@ -329,7 +382,7 @@
     clearTimeout(slow); if (step === 0) note("recording is off right now – the sample voice still works");
   })();
   function addYou(o, v = YOU) {
-    for (const [i, name] of [[YOU, "Your recording"]])
+    for (const [i, name] of [[YOU, "Your recording"], [CLONE, "Your clone"]])
       if (i <= v && D.voices.length === i) { D.voices.push(name); rows.forEach((row) => row.querySelector("select").add(new Option(name, i))); }
     const b = Uint8Array.from(atob(o.waves), (c) => c.charCodeAt(0));
     const old = D.recordings.findIndex((x) => x.s === o.s && x.v === v);
@@ -370,47 +423,167 @@
     if (grew) render();                                        // a canvas drawn while hidden has no size
   }
   let guideBox = null;
-  function tell(box, text, buttons = []) {                     // the text under the newest part, and its buttons
-    const from = guideBox ? guideBox.style.getPropertyValue("--p") || "0" : "0", to = String(Math.min(1, step / 6));
-    guideBox = $(box); guideBox.classList.remove("fresh"); void guideBox.offsetWidth; guideBox.classList.add("fresh");
-    const gb = guideBox; gb.style.setProperty("--p", from); requestAnimationFrame(() => requestAnimationFrame(() => gb.style.setProperty("--p", to)));
-    guideBox.innerHTML = `<p>${text}</p>` + (buttons.length ? `<div class="bar"></div>` : "");
+  function tell(box, text, buttons = [], fig = "") {                     // the text under the newest part, and its buttons
+        guideBox = $(box); guideBox.classList.remove("fresh"); void guideBox.offsetWidth; guideBox.classList.add("fresh");
+    guideBox.innerHTML = `<div class="fig">${fig}</div><div class="gt"><p>${text}</p>${buttons.length ? `<div class="bar"></div>` : ""}</div>`;
+    const bar = guideBox.querySelector(".bar");
     buttons.forEach(([label, act, main]) => { const b = document.createElement("button");
-      b.className = main ? "pill rec" : "pill"; b.textContent = label; b.onclick = act; guideBox.lastChild.append(b); });
+      b.className = main ? "pill rec" : "pill"; b.textContent = label; b.onclick = act; bar.append(b); });
+    document.querySelectorAll(".guide").forEach((g) => g.hidden = showAll || g !== guideBox);
   }
   function into(id) {                                          // after the glide: bring the new text into view
     setTimeout(() => { const r = $(id).getBoundingClientRect();
       if (r.bottom > innerHeight - 16 || r.top < 0) scrollBy({ top: Math.min(r.top - 90, r.bottom - innerHeight + 32), behavior: "smooth" }); }, 420);
   }
+  // ---------- the cards' figures: small diagrams of what Mimi is doing at each step ----------
+  const PAL = ["#ff3ea5", "#ffe600", "#7fe6e0", "#9a87f0", "#a8f0c0", "#ff9a87", "#ff6ad5", "#5ee0ff"];
+  const cellCol = (c, r) => r === 0 ? "#0a0a0a" : PAL[(c * 5 + r * 3 + ((c * r) % 7)) % PAL.length];
+  function grid(x0, y0, cols, rows, cw, ch, gap, anim, alpha = (r) => 1 - r * 0.07) {
+    let o = "";
+    for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++)
+      o += `<rect class="cell" x="${x0 + c * (cw + gap)}" y="${y0 + r * (ch + gap)}" width="${cw}" height="${ch}" rx="1" fill="${cellCol(c, r)}" opacity="${alpha(r).toFixed(2)}"${anim ? ` style="animation-delay:${(anim * c).toFixed(2)}s"` : ""}/>`;
+    return o;
+  }
+  // a wave cut into 80 ms moments, each written down as a stack of numbers
+  function figWrite(loop = false) {
+    let w = "M0,45"; for (let i = 0; i <= 60; i++) { const a = 16 * Math.abs(Math.sin(i * 0.37) * Math.sin(i * 0.11 + 1)) + 2; w += ` L${i},${45 - a} `; }
+    let d = ""; for (let i = 0; i <= 60; i++) { const a = 16 * Math.abs(Math.sin(i * 0.37) * Math.sin(i * 0.11 + 1)) + 2; d += `${i ? "L" : "M"}${i},${45 + a} `; }
+    let ticks = ""; for (let i = 0; i <= 60; i += 10) ticks += `<line x1="${i}" x2="${i}" y1="20" y2="70" stroke="rgba(29,31,79,.25)" stroke-width=".6"/>`;
+    return `<svg viewBox="0 0 220 100" class="${loop ? "" : ""}"><g ${loop ? 'class="loop"' : ""}>
+      <path d="${w} L60,45 Z" fill="#ff3ea5"/><path d="${d} L60,45 Z" fill="#ff3ea5"/>${ticks}
+      <text x="0" y="88">80 ms</text>
+      <path d="M70,45 H92" stroke="#1d1f4f" stroke-width="1.2" ${loop ? 'class="flow"' : ""}/><path d="M89,41 L94,45 L89,49" fill="none" stroke="#1d1f4f" stroke-width="1.2"/>
+      <g class="${loop ? "loopcells" : ""}">${grid(102, 10, 6, 8, 11, 7, 2, loop ? 0.18 : 0.09)}</g>
+      <text x="102" y="6">1 · the words</text><text x="102" y="98">2–32 · how it sounds</text>
+      <text x="184" y="48">↓ up to</text><text x="184" y="59">32 each</text></g></svg>`.replace(/class="loopcells"/, loop ? 'class="loopcells"' : "");
+  }
+  // 32 layers: the ones you keep, and the ones the slider took away
+  function figStack(n) {
+    let o = ""; const cols = 10, ch = 2.2, gap = 0.6;
+    for (let c = 0; c < cols; c++) for (let r = 0; r < 32; r++)
+      o += `<rect class="stackcell" x="${c * 13}" y="${10 + r * (ch + gap)}" width="11" height="${ch}" fill="${cellCol(c, r)}" opacity="${r < n ? (r === 0 ? 1 : 0.9) : 0.08}"/>`;
+    const y = (k) => 10 + k * (ch + gap), per = n * 12.5;
+    return `<svg viewBox="0 0 220 124">${o}
+      <path d="M134,${y(0)} H140" stroke="#1d1f4f"/><text x="144" y="${y(0) + 4}">layer 1: words</text>
+      ${n > 1 ? `<path d="M134,${y(1)} H138 V${y(Math.max(1, n)) - gap} H134" fill="none" stroke="#e5483d"/><text x="144" y="${Math.max((y(1) + y(n)) / 2 + 4, y(0) + 16)}" fill="#e5483d">2–${n}: voice</text>` : ""}
+      <text x="0" y="122">${n} of 32 layers · ${per.toLocaleString("en")} numbers a second</text></svg>`;
+  }
+  // a recording up close: a dot for every tiny step of the wave, 24,000 a second
+  function figRaw() {
+    let o = ""; for (let i = 0; i < 72; i++) { const x = i * 3, y = 48 - 30 * Math.sin(i * 0.27) * Math.sin(i * 0.05 + 0.6); o += `<circle cx="${x}" cy="${y.toFixed(1)}" r="1.2" fill="#0a0a0a"/>`; }
+    return `<svg viewBox="0 0 220 96">${o}<text x="0" y="92">each dot: one number · 24,000 a second</text></svg>`;
+  }
+  // the original and Mimi's copy: almost the same sound, from 60 times fewer numbers
+  function figCompare() {
+    return `<svg viewBox="0 0 220 96">
+      <text x="0" y="12">original · 24,000 numbers a second</text>
+      <rect x="0" y="18" width="210" height="14" rx="2" fill="#1d1f4f" opacity=".85"/>
+      <text x="0" y="56">Mimi’s copy · 400 a second</text>
+      <rect x="0" y="62" width="3.5" height="14" rx="1" fill="#ff3ea5"/>
+      <text x="10" y="73" fill="#ff3ea5">60× fewer – and it sounds the same</text></svg>`;
+  }
+  // a sentence → Pocket TTS writes Mimi's numbers → Mimi turns them into sound
+  function figClone(loop = false) {
+    const W = (i) => 12 * Math.abs(Math.sin(i * 0.45) * Math.sin(i * 0.13 + 2)) + 1.5;
+    let wv = ""; for (let i = 0; i <= 40; i++) wv += `${i ? "L" : "M"}${204 + i},${50 - W(i)} `;
+    for (let i = 40; i >= 0; i--) wv += `L${204 + i},${50 + W(i)} `;
+    const arrow = (x1, x2, label) => `<path d="M${x1},50 H${x2}" stroke="#1d1f4f" stroke-width="1.1" ${loop ? 'class="flow"' : ""}/><path d="M${x2 - 3},46.5 L${x2 + 1},50 L${x2 - 3},53.5" fill="none" stroke="#1d1f4f" stroke-width="1.1"/><text x="${(x1 + x2) / 2}" y="40" text-anchor="middle">${label}</text>`;
+    return `<svg viewBox="0 0 250 100"><g ${loop ? 'class="loop"' : ""}>
+      <text x="0" y="46" style="font: italic 12px Garamond, serif; fill: #1d1f4f">“a new</text><text x="0" y="60" style="font: italic 12px Garamond, serif; fill: #1d1f4f">sentence”</text>
+      ${arrow(50, 96, "Pocket TTS")}
+      ${grid(102, 24, 6, 7, 9, 5.2, 1.6, loop ? 0.18 : 0.08)}
+      ${arrow(166, 198, "Mimi")}
+      <path d="${wv}Z" fill="#ff3ea5"/>
+      <text x="102" y="90">numbers, not sound</text></g></svg>`;
+  }
+  // the same numbers, whatever the language
+  function figLang() {
+    const lab = (x, t) => `<text x="${x + 18}" y="92" text-anchor="middle">${t}</text>`;
+    return `<svg viewBox="0 0 220 100">${grid(0, 18, 4, 8, 7, 6, 2, 0.08)}${grid(76, 18, 4, 8, 7, 6, 2, 0.08)}${grid(152, 18, 4, 8, 7, 6, 2, 0.08)}
+      ${lab(0, "English")}${lab(76, "French")}${lab(152, "Spanish")}<text x="0" y="8">the same 32 layers for every language</text></svg>`;
+  }
+  // the thin line at the top: how far along the path you are; and the step's name next to the title
+  const STEPS = ["", "Your recording", "Mimi’s copy", "Fewer numbers", "A new sentence", "Other languages", "Your card"];
+  function progress(n) {
+    $("topbar").style.setProperty("--p", String(Math.min(1, n / 6)));
+    $("stepname").textContent = n >= 1 ? `${Math.floor(n)} / 6 · ${STEPS[Math.floor(n)]}` : n >= 0.5 ? "Mimi is listening…" : n >= 0.3 ? "Recording" : n > 0 ? "Get ready" : "";
+  }
+  const READ = 8000;                               // a working card stays at least this long (ms): time to read it
+  // while the server works: one card that says what is happening, with a moving figure and a bar
+  function working(text, fig) {
+    document.body.classList.add("busy"); guideBox = $("work"); const w = guideBox;
+    w.querySelector(".fig").innerHTML = fig; w.querySelector("p").textContent = text;
+    document.querySelectorAll(".guide").forEach((g) => g.hidden = g !== w);
+    w.classList.remove("fresh"); void w.offsetWidth; w.classList.add("fresh");
+  }
+  // step 4: the same stage, now with a sentence you never said – your clone (or the sample voice) – and the same slider
+  async function goClone() {
+    stopAll(); stopSay(); if (S.v[0] === orig.v && S.s === orig.s) snapWave();
+    const you = fromSample ? D.voices[sampleV] : null;
+    progress(3.5);
+    glide(() => working(`Kyutai’s Pocket TTS is writing a new sentence in ${you ? `${you}’s` : "your"} voice – not as sound, but as Mimi’s numbers, one moment after another. Mimi then turns them into sound.`, figClone(true)));
+    into("work");
+    S.n = 32; S.nShow = 32; $("n").value = 32;
+    if (fromSample) {
+      wprog.start(READ / 1000, "Pocket TTS is writing", true);
+      await waves(); await new Promise((ok) => setTimeout(ok, READ + 100));
+      S.s = EN; S.v = [sampleV];
+    } else {
+      wprog.start(14, "Pocket TTS is writing your clone"); const tw = performance.now();
+      try {
+        const res = await fetch(`${SERVER}/api/clone?id=${lastId}&s=${EN}`, { method: "POST" });
+        await new Promise((ok) => setTimeout(ok, Math.max(0, READ - (performance.now() - tw))));
+        if (!res.ok) throw new Error(res.status);
+        const o = await res.json(); addYou(o, CLONE); S.s = EN; S.v = [CLONE];
+      } catch (e) {
+        wprog.stop(); document.body.classList.remove("busy"); $("work").querySelector("p").textContent = "The clone did not come back from the server – try again in a moment.";
+        setTimeout(() => guide(3), 2500); return;
+      }
+    }
+    wprog.done(); rows.forEach((row) => row.querySelector("select").value = S.v[0]); views.forEach((v) => v.key = null);
+    render(); guide(4); setTimeout(() => play(0), 400);
+  }
+  function backToYou() {
+    stopAll(); S.s = orig.s; S.v = [orig.v]; rows.forEach((row) => row.querySelector("select").value = orig.v);
+    views.forEach((v) => v.key = null); render(); guide(3);
+  }
   function guide(n) {
+    document.body.classList.remove("busy");
     const more = (canClone && lastId) || fromSample;                    // a clone, or the sample voice saying more
     const you = fromSample ? D.voices[sampleV] : "you", yours = fromSample ? `${D.voices[sampleV]}’s` : "your";
-    if (n >= 4 && step >= 1 && step <= 3) snapWave();          // leaving your voice: keep its full-colour wave for the card
+    if (n >= 4 && step >= 1 && step <= 3 && S.v[0] === orig.v && S.s === orig.s) snapWave();   // leaving your voice: keep its full-colour wave for the card
+    if (n === 5) $("sayn").value = S.n;                          // French and Spanish: as many layers as you chose
+    progress(n);
     if (n >= 1) $("live").hidden = true;                          // the recording's own wave: gone once Mimi's is there
     const same = n === step && guideBox; step = n;
     if (n === 6) setTimeout(showCard, 50);
     if (!same && n >= 1 && n <= 3) into("say1");
-    if (!same && (n === 4 || n === 6)) setTimeout(() => scrollTo({ top: 0, behavior: "smooth" }), 60);   // a new phase: from its top
+    if (n === 1) setTimeout(() => { drawOrig(); if (origFresh) { origFresh = false; playOrig(); } }, 450);   // first the original, as the microphone heard it
+    if (n !== 1) stopOrig();
+    if (!same && n === 2) compare("extract", () => play(0)); else if (n === 3 && !cmp.on) compare("show");
+    if (n !== 2 && n !== 3) uncompare();
+    if (!same && n === 4) into("say1");
+    if (!same && n === 6) setTimeout(() => scrollTo({ top: 0, behavior: "smooth" }), 60);   // a new phase: from its top
     if (!same && n === 5) into("say3");                         // French/Spanish: its text, not the top (on a phone it was below)
     const w = fromSample ? `${D.voices[sampleV]}’s` : "your";    // the sample voice isn't "your voice"
     document.querySelectorAll(".whose").forEach((e) => e.textContent = w);
     document.querySelectorAll(".Whose").forEach((e) => e.textContent = w[0].toUpperCase() + w.slice(1));
     $("sayh").textContent = fromSample ? `${D.voices[sampleV]}, saying a new sentence` : "Your voice, saying something you never said";
     glide(() => {
-      document.body.classList.toggle("intro", n === 0 && !showAll); document.body.dataset.step = n;
+      document.body.classList.toggle("intro", n === 0 && !showAll); document.body.dataset.step = n; if (n >= 1 && n <= 2) render();
       const rb = $("record");
       if (n >= 1 && !mr) { rb.className = "linkish mono"; rb.textContent = fromSample ? "● record your own voice instead" : "↺ record again"; }
       if (n === 0) guideBox = null;
-      if (n === 1) tell("say1", `This is ${fromSample ? `${you}’s recording` : "you"}, as Mimi wrote ${fromSample ? "it" : "you"} down: 12.5 moments a second, each one a stack of up to 32 numbers. The colours come from those numbers too.`,
-        [[`▶\uFE0E Hear ${fromSample ? you : "yourself"}`, () => play(0, null, true)], ["Mimi’s copy →", copy, true]]);
-      if (n === 2) tell("say1", `Now Mimi’s copy: ${yours} voice rebuilt from nothing but those numbers, all 32 layers of them. Drag the slider down: fewer layers means fewer numbers – ${yours} voice squeezed into less data. Let go and listen – when ${fromSample ? `does ${you} stop sounding like ${you}` : "do you stop sounding like you"}?`,
-        [["▶\uFE0E Hear Mimi’s copy", () => play(0)]]);
+      if (n === 1) tell("say1", `<b>This is ${fromSample ? `${you}’s recording` : "your recording"}</b>, just as the microphone heard it: 24,000 numbers a second, one for every tiny step of the sound wave. Listen to it once more – then let Mimi make its copy.`,
+        [["▶\uFE0E Listen again", playOrig], ["Make Mimi’s copy →", makeCopy, true]], figRaw());
+      if (n === 2) tell("say1", `<b>Mimi’s copy</b>, below the original: ${yours} voice rebuilt from nothing but numbers, 12.5 moments a second, each a stack of up to 32. Play both: can you hear a difference? Hardly – yet the copy needs only 400 numbers a second instead of 24,000. <b>The colours are the voice:</b> each moment is coloured by its numbers, so moments that sound alike get alike colours. Now drag the slider down – when ${fromSample ? `does ${you} stop sounding like ${you}` : "do you stop sounding like you"}?`,
+        [["▶\uFE0E Original", () => play(0, null, true)], ["▶\uFE0E Mimi’s copy", () => play(0), true], ["⇅ Lay them on top", () => compare()]], figCompare());
       if (n === 3) tell("say1", slideText(S.n),
-        [more ? [fromSample ? `${you} says something new →` : "Your clone →", () => $("clone2").onclick(), true] : ["Finish →", () => guide(6), true]]);
-      if (n === 4) tell("say2", `${fromSample ? `${you} again – this time a sentence` : "Your voice, saying something you never said –"} written by Kyutai’s Pocket TTS as Mimi’s numbers, then decoded by Mimi. Slide the layers here too.`,
-        [["← back", () => guide(3)], ["French and Spanish →", () => guide(5), true]]);
+        [["⇅ Lay on top of the original", () => compare()], more ? [fromSample ? `${you} says something new →` : "Your clone →", goClone, true] : ["Finish →", () => guide(6), true]], figStack(S.n));
+      if (n === 4) tell("say1", `${fromSample ? `${you} again – a new sentence,` : "Your voice, saying something you never said –"} written by Kyutai’s Pocket TTS as Mimi’s numbers, then turned into sound by Mimi. Slide the layers here too.`,
+        [["← back", backToYou], ["French and Spanish →", () => guide(5), true]], figStack(S.n));
       if (n === 5) tell("say3", "Mimi’s numbers don’t know which language they carry. So the same voice can speak French and Spanish: Pocket TTS’s model for that language writes the moments, Mimi turns them into sound.",
-        [["← back", () => guide(4)], ["Finish →", () => guide(6), true]]);
+        [["← back", () => guide(4)], ["Finish →", () => guide(6), true]], figLang());
       if (n === 6) guideBox = null;
       reveal(n);
     });
@@ -420,8 +593,8 @@
     const v = fromSample ? "the voice" : "your voice", per = n * 12.5, kb = n * 137.5 / 1000, x = Math.round(384 / kb);
     const cost = `<b>${n} layer${n > 1 ? "s" : ""}</b> – ${per.toLocaleString("en")} numbers a second, ${kb < 1 ? kb.toFixed(2) : kb.toFixed(1)} kbit/s: ${x.toLocaleString("en")}× less data than plain audio.`;
     if (n < 1) return "<b>0 layers</b> – no numbers, nothing left to hear.";
-    if (n === 1) return `${cost} Only the caption is left: the words, but not ${v}.`;
-    if (n <= 4) return `${cost} ${v[0].toUpperCase() + v.slice(1)} starts to come back – rough, but there.`;
+    if (n === 1) return `${cost} Only the caption is left: the words, but not ${v} – so the wave turns black, with no colour of a voice.`;
+    if (n <= 4) return `${cost} ${v[0].toUpperCase() + v.slice(1)} starts to come back – rough, but there. Watch the colours shift: each new layer tells Mimi more about how it sounds.`;
     if (n <= 12) return `${cost} Around here most people recognise themselves. Moshi, Kyutai’s talking model, speaks with 8.`;
     if (n < 32) return `${cost} Each layer now adds less – fine detail you barely hear.`;
     return `${cost} Mimi’s full copy – and still a fraction of the audio.`;
@@ -430,15 +603,16 @@
   let waveSnap = null, cardCanvas = null;
   function snapWave() {
     const cv = rows[0].querySelector("canvas"); if (!cv.clientWidth) return;
+    const was = cmp.on; cmp.on = false;                         // the card shows Mimi's copy alone, not the comparison
     stopAll(); S.n = 32; S.nShow = 32; S.ink = true; $("n").value = 32; render();   // all 32 layers: every colour
-    const c = document.createElement("canvas"); c.width = cv.width; c.height = cv.height; c.getContext("2d").drawImage(cv, 0, 0); waveSnap = c;
+    const c = document.createElement("canvas"); c.width = cv.width; c.height = cv.height; c.getContext("2d").drawImage(cv, 0, 0); waveSnap = c; cmp.on = was;
   }
   async function showCard() {
     const box = $("card"); if (!waveSnap) { box.hidden = true; return; }
     await document.fonts.ready;
     const W = 1200, H = 630, c = document.createElement("canvas"); c.width = W; c.height = H; const g = c.getContext("2d");
     g.fillStyle = "#fffdf8"; g.fillRect(0, 0, W, H);
-    const r = rec(S.s, S.v[0]), F = r ? r.frames : 0, fmt = (x) => x.toLocaleString("en"), name = fromSample ? D.voices[sampleV] : null;
+    const r = rec(orig.s, orig.v), F = r ? r.frames : 0, fmt = (x) => x.toLocaleString("en"), name = fromSample ? D.voices[sampleV] : null;
     g.fillStyle = "#1d1f4f"; g.font = '600 50px "Inter", sans-serif';
     g.fillText(name ? `${name}’s voice, as Mimi writes it` : "My voice, as Mimi writes it", 56, 96);
     const ww = W - 112, wh = Math.min(330, ww * waveSnap.height / waveSnap.width);
@@ -459,20 +633,19 @@
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = file.name; a.click();
   }, "image/png");
   function copy() {                                            // step 1 → 2: the slider glides in and Mimi's copy plays
-    S.n = 32; S.nShow = 32; S.ink = true; $("n").value = 32; guide(2); setTimeout(() => play(0), 350);
+    S.n = 32; S.nShow = 32; S.ink = true; $("n").value = 32; guide(2);
   }
   // the full article: every part at once, with its explanations, for reading rather than a guided try
   function article() { showAll = true; stopAll(); glide(() => { document.body.classList.remove("intro"); document.body.classList.add("all"); reveal(99); });
-    setTimeout(() => $("explain").scrollIntoView({ behavior: "smooth", block: "start" }), 500); }
-  $("all").onclick = article; $("toarticle").onclick = article;
+    setTimeout(() => $("explain") && $("explain").scrollIntoView({ behavior: "smooth", block: "start" }), 500); }
+  // the full article is Part 2 (../): both links go there
   if (showAll) document.body.classList.add("all");
   guide(0);
-  $("clone2").onclick = () => { guide(4);
-    $("sayv").value = fromSample ? String(sampleV) : "clone"; say(EN); };
+  $("clone2").onclick = goClone;
   // a bar for the waits: timed to how long each step usually takes (the server can't report progress),
   // it eases towards the end and jumps to full when the answer arrives
-  const prog = (() => {
-    const el = $("prog"), fill = el.querySelector("i"), lab = el.querySelector("span"); let raf = 0, floor = 0, hide = 0;
+  const mkProg = (el) => {
+    const fill = el.querySelector("i"), lab = el.querySelector("span"); let raf = 0, floor = 0, hide = 0;
     const stop = () => { cancelAnimationFrame(raf); clearTimeout(hide); el.hidden = true; fill.style.width = "0%"; };
     return {
       start(T, what, linear = false) {
@@ -490,7 +663,8 @@
       done() { cancelAnimationFrame(raf); fill.style.width = "100%"; hide = setTimeout(stop, 350); },
       stop,
     };
-  })();
+  };
+  const prog = mkProg($("prog")), wprog = mkProg($("wprog"));
   // Recording keeps the microphone's raw samples (Web Audio), with no MediaRecorder file in between: Safari's
   // recorded files don't always decode back, and raw samples are what the server wants anyway.
   let mr = null, lastTake = "", asking = false;
@@ -527,14 +701,19 @@
   function liveWave() {
     const cv = $("live"), dpr = devicePixelRatio || 1; cv.hidden = false;
     const w = cv.clientWidth, h = cv.clientHeight; cv.width = w * dpr; cv.height = h * dpr;
-    const g = cv.getContext("2d"); g.scale(dpr, dpr); g.clearRect(0, 0, w, h);
-    let lastX = 0;
+    const g = cv.getContext("2d"); g.scale(dpr, dpr);
+    const pts = []; let top = 1e-4;
+    const draw = () => {                                       // the same black wave as after recording, growing as you speak
+      g.fillStyle = "#fff"; g.fillRect(0, 0, w, h);
+      const L = 16, cw = w - 2 * L, mid = h / 2, A = h * 0.44, y = (m) => Math.pow(m / top, 0.8) * A;
+      g.beginPath(); g.moveTo(L, mid); pts.forEach(([f, m]) => g.lineTo(L + f * cw, mid - y(m)));
+      for (let i = pts.length - 1; i >= 0; i--) g.lineTo(L + pts[i][0] * cw, mid + y(pts[i][1]));
+      g.closePath(); g.fillStyle = "#0a0a0a"; g.fill();
+      if (pts.length) { g.fillStyle = "#e5483d"; g.fillRect(L + pts[pts.length - 1][0] * cw, 6, 2, h - 12); }
+    };
+    draw();
     return {
-      add(f, rms, peak) {
-        const x = Math.min(1, f) * w, a = Math.sqrt(rms / Math.max(peak, 0.004)) * (h / 2 - 3) * (rms > 0.002 ? 1 : 0.15);
-        g.fillStyle = "#1d1f4f"; g.globalAlpha = 0.85;
-        g.fillRect(lastX, h / 2 - Math.max(1, a), Math.max(1.5, x - lastX + 0.5), Math.max(2, 2 * a)); lastX = x;
-      },
+      add(f, m) { pts.push([Math.min(1, f), m]); top = Math.max(top, m); draw(); },
       done() { setTimeout(() => { if (!mr) cv.hidden = true; }, 400); },
     };
   }
@@ -558,6 +737,10 @@
       try { await track.applyConstraints({ echoCancellation: false, noiseSuppression: false, autoGainControl: false }); } catch {}
     const st = got(), sess = navigator.audioSession ? navigator.audioSession.type : "no session";
     await ac.resume();
+    // a short countdown, with the sentence to say on screen, so nobody is caught mid-breath
+    { const b = $("record"); glide(() => { document.body.classList.add("asked", "go"); progress(0.2); render(); }); b.classList.add("count"); asking = true;
+      for (const c of ["3", "2", "1"]) { b.textContent = c; note("get ready – read the sentence above, or say your own"); await new Promise((ok) => setTimeout(ok, 900)); }
+      b.classList.remove("count"); asking = false; }
     const s = S.s, btn = $("record"), chunks = [], src = ac.createMediaStreamSource(stream);
     const tap = await tapNode(ac, (d) => { if (mr) chunks.push(d); }), mute = ac.createGain(); mute.gain.value = 0;
     src.connect(tap); tap.connect(mute); mute.connect(ac.destination);   // a processor only runs when connected through
@@ -579,18 +762,18 @@
       }
       submit(async () => buf, s);
     } };
-    glide(() => { btn.className = "pill rec on"; btn.textContent = "■ Stop"; $("sample").hidden = true; document.body.classList.add("asked"); });
+    glide(() => { btn.className = "pill rec on"; btn.textContent = "■ Stop"; $("sample").hidden = true; document.body.classList.add("asked", "go"); });
     note("say any sentence, up to 6 s");
-    prog.start(MAX_REC, "recording", true);
+    prog.start(MAX_REC, "recording", true); progress(0.3);
     timer = setTimeout(() => mr && mr.stop(), MAX_REC * 1000);
     // stop by itself after about a second of quiet, once you have spoken: the take is as long as your speech
     const fb = new Float32Array(an.fftSize); let heard = false, peak = 0, quiet = 0, last = performance.now();
     const lw = liveWave();
     const watch = () => {
       if (!mr) return lw.done();
-      an.getFloatTimeDomainData(fb); let en = 0; for (const x of fb) en += x * x;
+      an.getFloatTimeDomainData(fb); let en = 0, pk = 0; for (const x of fb) { en += x * x; pk = Math.max(pk, Math.abs(x)); }
       const rms = Math.sqrt(en / fb.length), now = performance.now(); peak = Math.max(peak, rms);
-      lw.add((now - t0) / 1000 / MAX_REC, rms, peak);
+      lw.add((now - t0) / 1000 / MAX_REC, pk);
       if (rms > 0.015) heard = true;                          // (no auto gain: quieter input)
       quiet = heard && rms < Math.max(0.01, peak * 0.12) ? quiet + now - last : 0; last = now;
       if (quiet > 1100) return mr.stop();
@@ -612,46 +795,95 @@
       return y;
     }
   }
-  async function submit(getRaw, s, sample = null) {
-    const btn = $("record"); btn.disabled = true; $("sample").hidden = true; btn.textContent = "Mimi is listening…";
-    note(""); prog.start(10, "Mimi is writing you down");
-    try {
-      await waves();
-      const raw = await getRaw();
-      const pcm = await to24k(raw);
-      let res;
+  // after recording: first the recording itself, in black, as the microphone heard it. Mimi's copy is made on the
+  // server in the meantime, and shown when you ask for it.
+  const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  const errText = (e) => e.message === "silent" ? `That was silent – check the microphone and record again. (${lastTake})`
+    : e.name === "TypeError" ? "The Mimi server did not answer – record again in a minute."
+    : /^\d+$/.test(e.message) ? `The Mimi server answered with an error (${e.message}) – record again.`
+    : `The recording could not be read (${e.name}: ${e.message}) – record again, or try the sample voice.`;
+  async function submit(getRaw, s) {
+    const btn = $("record"); $("sample").hidden = true; note("");
+    let raw; try { raw = await getRaw(); } catch (e) { note(errText(e)); return; }
+    origBuf = raw; origFresh = true; fromSample = false; S.s = s; lastS = s; cmp.on = false;
+    const job = {}; copyJob = job;
+    job.p = (async () => {
+      await waves(); const pcm = await to24k(raw); let res;
       for (let tries = 0; tries < 12; tries++) {                // 503 while the server is still loading Mimi
         res = await fetch(`${SERVER}/api/voice?s=${s}`, { method: "POST", body: pcm.buffer });
-        if (res.status !== 503) break; prog.start(60, "the server is waking up"); await new Promise((ok) => setTimeout(ok, 5000));
+        if (res.status !== 503) break; await sleep(5000);
       }
       if (res.status === 422) throw new Error("silent");
       if (!res.ok) throw new Error(res.status);
-      const o = await res.json(); addYou(o); prog.done(); fromSample = sample !== null;
-      closest = o.closest; S.s = s; S.v = [YOU]; S.n = 32; S.nShow = 32; S.ink = true; $("n").value = 32;
-      rows.forEach((row, i) => row.querySelector("select").value = S.v[i]);
-      views.forEach((v) => v.key = null);
-      btn.textContent = "↺ Record again"; btn.classList.remove("rec"); lastId = o.id; lastS = s;
-      sayVoices();
-      note("");
-      render(); guide(1);
-    } catch (e) {
-      prog.stop(); btn.className = step ? "linkish mono" : "pill rec"; btn.textContent = step ? "↺ record again" : "● Record your voice"; $("sample").hidden = !!step;
-      note(e.message === "silent" ? `that was silent – check the microphone and try again (${lastTake})`
-        : e.name === "TypeError" ? "the Mimi server did not answer – try again in a minute"
-        : /^\d+$/.test(e.message) ? `the Mimi server answered with an error (${e.message}) – try again`
-        : `the recording could not be read (${e.name}: ${e.message}) – try again, or the sample voice`);
-    }
-    btn.disabled = false;
+      return res.json();
+    })();
+    job.p.catch((e) => { if (copyJob === job && step === 1 && !document.body.classList.contains("busy"))
+      tell("say1", errText(e), [["↺ Record again", () => $("record").click(), true]]); });
+    btn.className = "linkish mono"; btn.textContent = "↺ record again"; btn.disabled = false;
+    render(); guide(1);
   }
+  function applyCopy(o) {
+    addYou(o); closest = o.closest; S.v = [YOU]; orig = { s: S.s, v: YOU }; waveSnap = null;
+    rows.forEach((row, i) => row.querySelector("select").value = S.v[i]); views.forEach((v) => v.key = null);
+    lastId = o.id; sayVoices();
+  }
+  // the button "Make Mimi's copy": the working card (long enough to read), then the copy and the comparison
+  async function makeCopy() {
+    stopAll(); stopOrig(); const t0 = performance.now(), you = fromSample ? D.voices[sampleV] : null;
+    progress(1.5);
+    glide(() => working(`Mimi is listening${you ? ` to ${you}` : ""}. It cuts the recording into moments of 80 ms – 12.5 a second – and writes each one down as a stack of up to 32 numbers. From those numbers alone, it then rebuilds the sound: its copy.`, figWrite(true)));
+    into("work");
+    let scanning = true; const ts = performance.now();
+    (function scan() { if (!scanning) return; drawOrig(-1, Math.min(0.97, (performance.now() - ts) / READ)); requestAnimationFrame(scan); })();
+    if (fromSample) { wprog.start(READ / 1000, "Mimi is writing it down", true); await sleep(READ); }
+    else {
+      wprog.start(10, "Mimi is writing you down");
+      let o; try { o = await copyJob.p; } catch (e) {
+        scanning = false; drawOrig(); wprog.stop(); document.body.classList.remove("busy"); tell("say1", errText(e), [["↺ Record again", () => $("record").click(), true]]); return; }
+      await sleep(Math.max(0, READ - (performance.now() - t0)));
+      applyCopy(o);
+    }
+    scanning = false; drawOrig(-1, 1); wprog.done(); await sleep(350); copy();
+  }
+  // the recording as the microphone heard it: black, trimmed like the server trims it, with a red line while it plays
+  function drawOrig(at = -1, scan = 0) {
+    const cv = $("orig"); if (!origBuf || !cv.clientWidth) return;
+    const dpr = devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight; cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+    const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.fillStyle = "#fff"; g.fillRect(0, 0, w, h);
+    const x = origBuf.getChannelData(0); let mx = 1e-9; for (let i = 0; i < x.length; i += 3) mx = Math.max(mx, Math.abs(x[i]));
+    let a = 0, b = x.length - 1; while (a < b && Math.abs(x[a]) < 0.011 * mx / 0.9) a++; while (b > a && Math.abs(x[b]) < 0.011 * mx / 0.9) b--;
+    const pad = Math.round(origBuf.sampleRate * 0.05); a = Math.max(0, a - pad); b = Math.min(x.length, b + pad);
+    const L = 16, cols = Math.max(1, Math.round(w - 2 * L)), per = (b - a) / cols, mid = h / 2, A = h * 0.44, up = [];
+    for (let c = 0; c < cols; c++) { let m = 0; for (let j = Math.floor(a + c * per), e = Math.floor(a + (c + 1) * per); j < e; j++) m = Math.max(m, Math.abs(x[j])); up.push(Math.pow(m / mx, 0.8) * A); }
+    g.beginPath(); up.forEach((v, c) => c ? g.lineTo(L + c, mid - v) : g.moveTo(L, mid - v)); for (let c = cols - 1; c >= 0; c--) g.lineTo(L + c, mid + up[c]);
+    g.closePath(); g.fillStyle = "#0a0a0a"; g.fill();
+    if (scan > 0) {                                            // Mimi reading it: colour sweeps over the black, moment by moment
+      const seg = origBuf.sampleRate * 0.08 / per, sx = L + scan * cols;
+      g.save(); g.clip();
+      for (let k = 0, x0 = L; x0 < sx; k++, x0 += seg) { g.fillStyle = PAL[(k * 5 + (k >> 2)) % PAL.length]; g.fillRect(x0, 0, Math.min(seg, sx - x0) + 0.5, h); }
+      g.restore();
+      if (scan < 1) { g.fillStyle = "#e5483d"; g.fillRect(sx - 1, 6, 2, h - 12); }
+    }
+    if (at >= 0) { const px = L + Math.min(1, Math.max(0, (at * origBuf.sampleRate - a) / (b - a))) * cols; g.fillStyle = "#e5483d"; g.fillRect(px - 1, 6, 2, h - 12); }
+  }
+  function stopOrig() { if (origPlay) { try { origPlay.src.stop(); } catch {} origPlay = null; drawOrig(); } }
+  function playOrig() {
+    if (origPlay) return stopOrig(); stopAll(); const c = audio(); c.resume(); if (!origBuf) return;
+    const src = c.createBufferSource(); src.buffer = origBuf; out(c, src, 32); src.start(); const me = { src, t0: c.currentTime }; origPlay = me;
+    (function run() { if (origPlay !== me) return; drawOrig(c.currentTime - me.t0); requestAnimationFrame(run); })();
+    src.onended = () => { if (origPlay === me) { origPlay = null; drawOrig(); } };
+  }
+  addEventListener("resize", () => drawOrig());
   // no microphone (or no wish to use it): a built-in voice takes the same path
   // (its recording and every decode are files on the page, so it needs no server)
-  $("sample").onclick = () => {
+  $("sample").onclick = async () => {
     stopAll(); audio().resume();
     const v = [4, 1, 10, 9][Math.floor(Math.random() * 4)];
-    fromSample = true; sampleV = v; S.v = [v]; S.n = 32; S.nShow = 32; S.ink = true; $("n").value = 32;
+    fromSample = true; sampleV = v; S.v = [v]; S.n = 32; S.nShow = 32; S.ink = true; $("n").value = 32; cmp.on = false;
     rows.forEach((row) => row.querySelector("select").value = v); views.forEach((x) => x.key = null);
-    $("sample").hidden = true;
-    note(`A sample: ${D.voices[v]}’s recording, going through the steps as if it were yours.`);
+    $("sample").hidden = true; orig = { s: S.s, v }; waveSnap = null; note("");
+    try { origBuf = await load(rec(S.s, v), true); origFresh = true; } catch { origBuf = null; }
+    glide(() => { document.body.classList.add("go", "asked"); });
     sayVoices(); render(); guide(1);
   };
 

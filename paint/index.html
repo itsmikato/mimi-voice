@@ -11,7 +11,7 @@
   .head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; flex-wrap: wrap; }
   .head select { font: 600 14px "Inter", sans-serif; color: var(--ink); padding: 5px 10px; border-radius: 99px; border: 1.5px solid var(--ink); background: #fff; }
   .head .play { width: 40px; height: 40px; border-radius: 50%; border: 1.5px solid var(--ink); background: #fff; cursor: pointer; font-size: 14px; color: var(--ink); }
-  canvas.paint { display: block; width: 100%; height: 380px; border-radius: 4px; background: #f6f1e7; box-shadow: 0 1px 2px rgba(60,40,10,.12), 0 8px 24px -12px rgba(60,40,10,.25); }
+  canvas.paint { display: block; width: 100%; height: 380px; border-radius: 6px; background: #fff; box-shadow: inset 0 0 0 1px rgba(10,10,10,.1); }
   #text { font: italic 28px/1.3 "Garamond", serif; margin: 4px 0 8px; }
   .fader { display: grid; grid-template-columns: auto 1fr; gap: 14px; align-items: center; margin-top: 22px; }
   .fader input { width: 100%; -webkit-appearance: none; appearance: none; height: 10px; border-radius: 5px; background: rgba(29,31,79,.16); margin: 12px 0 8px; cursor: pointer; }
@@ -76,59 +76,97 @@
   .gist { font-size: 15px; margin: 6px 0 0; opacity: .85; }
   .later { display: none !important; }
   /* the start, before anything else shows: one centred column in the middle of the screen */
-  body.intro main { min-height: 100svh; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; text-align: center; padding-top: 32px; padding-bottom: 12vh; }
-  body.intro .lede { margin-left: auto; margin-right: auto; }
-  body.intro #start { width: min(760px, 100vw - 32px); padding: 26px 28px 24px; }
-  body.intro .recbox, body.intro .steps { justify-content: center; }
-  body.intro #recnote { flex: 0 1 100%; text-align: center; }
-  body.intro .prog { justify-content: center; }
+  body.intro:not(.go) main { min-height: 100svh; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; text-align: center; padding-top: 32px; padding-bottom: 12vh; }
+  body.intro:not(.go) .lede { margin-left: auto; margin-right: auto; }
+  body.intro:not(.go) #start { width: min(760px, 100vw - 32px); padding: 26px 28px 24px; }
+  body.intro:not(.go) .recbox, body.intro:not(.go) .steps { justify-content: center; }
+  body.intro:not(.go) #recnote { flex: 0 1 100%; text-align: center; }
+  body.intro:not(.go) .prog { justify-content: center; }
   #all { font-size: 12px; padding: 0; }
   #all[hidden] { display: none; }
   .sharecard { margin-top: 20px; }
   .sharecard[hidden] { display: none; }
   .sharecard img { display: block; width: 100%; max-width: 720px; border-radius: 10px; box-shadow: 0 1px 2px rgba(60,40,10,.12), 0 12px 30px -14px rgba(60,40,10,.35); }
   .sharecard .pill { margin-top: 14px; font-size: 17px; padding: 12px 22px; }
-  #live { flex-basis: 100%; width: 100%; height: 86px; border-radius: 6px; background: #f6f1e7; display: block; }
+  #live { flex-basis: 100%; width: 100%; height: 380px; border-radius: 6px; background: #fff; box-shadow: inset 0 0 0 1px rgba(10,10,10,.1); display: block; }
   #live[hidden] { display: none; }
-  /* the red bar on the left fills up as you go: a quiet progress bar through the steps (full at the end) */
-  .guide, .endp { position: relative; margin: 22px 0 6px; max-width: 42em; padding: 4px 0 6px 22px; --p: 0; }
-  .guide::before, .endp::before, .guide::after, .endp::after { content: ""; position: absolute; left: 0; top: 0; width: 4px; border-radius: 2px; }
-  .guide::before, .endp::before { bottom: 0; background: rgba(229,72,61,.18); }
-  .guide::after, .endp::after { height: calc(var(--p) * 100%); background: #e5483d; transition: height .9s cubic-bezier(.3,.7,.2,1); }
-  .endp { --p: 1; margin-top: 8px; }
+  /* one card per step: a small figure of what is happening, and one text */
+  .guide { display: grid; grid-template-columns: 210px 1fr; gap: 10px 26px; align-items: center; margin: 22px 0 6px;
+    background: #faf6ee; border-radius: 14px; padding: 20px 24px; box-shadow: inset 0 0 0 1px rgba(60,40,10,.06); }
   .guide[hidden] { display: none; }
-  .guide p { margin: 0; font-size: 24px; line-height: 1.4; color: var(--ink); }
+  .guide .fig svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .guide .fig:empty { display: none; } .guide:has(.fig:empty) { grid-template-columns: 1fr; }
+  .guide p { margin: 0; font-size: 22px; line-height: 1.42; color: var(--ink); max-width: 30em; }
   .guide .bar { margin-top: 16px; }
-  .guide .pill { font-size: 17px; padding: 12px 22px; }
+  .guide .prog { margin-top: 14px; }
+  .endp { margin: 8px 0 6px; }
   .guide.fresh p { animation: fresh .6s ease-out both; }
   @keyframes fresh { from { opacity: 0; transform: translateY(6px); } }
-  @media (max-width: 520px) { .guide p { font-size: 20px; } .guide, .endp { padding-left: 16px; } }
+  @media (max-width: 640px) { .guide { grid-template-columns: 1fr; padding: 16px 18px; } .guide .fig { max-width: 300px; } .guide p { font-size: 19px; } }
+  /* figures: thin ink, the page's colours; cells come in one after the other */
+  .fig text { font: 10px "Mono", monospace; fill: rgba(29,31,79,.65); }
+  .fig .cell { animation: cellin .35s ease-out both; }
+  .fig .loop .cell { animation: cellloop 2.4s ease-in-out infinite both; }
+  @keyframes cellin { from { opacity: 0; transform: translateY(-3px); } }
+  @keyframes cellloop { 0% { opacity: 0; } 18%, 80% { opacity: 1; } 100% { opacity: 0; } }
+  .fig .flow { stroke-dasharray: 3 4; animation: flow .8s linear infinite; }
+  @keyframes flow { to { stroke-dashoffset: -14; } }
+  .fig .stackcell { transition: opacity .25s; }
+  /* the progress through the steps: one thin line at the top of the page */
+  #topbar { position: fixed; inset: 0 0 auto 0; height: 4px; background: rgba(229,72,61,.14); z-index: 10; opacity: 0; transition: opacity .4s; }
+  #topbar i { display: block; height: 100%; width: calc(var(--p, 0) * 100%); background: #e5483d; transition: width .9s cubic-bezier(.3,.7,.2,1); }
+  body.go:not(.all) #topbar { opacity: 1; }
+  /* once you start, the title steps back: one small line at the top */
+  #stepname { display: none; }
+  body.go:not(.all) main { padding-top: 26px; }
+  body.go:not(.all) #head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  body.go:not(.all) #head .kicker { display: none; }
+  body.go:not(.all) h1 { font-size: 17px; margin: 0; letter-spacing: 0; }
+  body.go:not(.all) #stepname { display: block; }
+  /* the slider shows how it moves: a ghost thumb glides down and back until you take it */
+  .track { position: relative; }
+  .ghost { display: none; position: absolute; top: 2px; width: 30px; height: 30px; margin-left: -15px; border-radius: 50%; pointer-events: none;
+    border: 2px solid #e5483d; background: rgba(229,72,61,.12); z-index: 1; }
+  body[data-step="2"]:not(.touched) .ghost { display: block; animation: ghost 2.6s cubic-bezier(.45,0,.3,1) .6s 3 both; }
+  @keyframes ghost { 0% { left: calc(100% - 15px); opacity: 0; } 12% { opacity: 1; } 50% { left: calc(8/32*(100% - 30px) + 15px); } 88% { opacity: 1; } 100% { left: calc(100% - 15px); opacity: 0; } }
+  body.busy[data-step="0"] #recbox, body.busy[data-step="0"] #text { display: none; }
+  body.busy #say1 { display: none; }
+  body:not(.all) #rowA .head select { display: none; }
+  .recbox .pill.count { background: #fff; color: #e5483d; border-color: #e5483d; font: 600 30px/1 "Inter", sans-serif; width: 64px; height: 64px; padding: 0; border-radius: 50%; animation: countin .9s ease-out infinite; }
+  @keyframes countin { from { transform: scale(1.25); opacity: .4; } 30% { transform: scale(1); opacity: 1; } }
+  body.go.asked[data-step="0"] #text { font-size: 32px; margin: 8px 0 16px; }
+  #orig { margin-top: 18px; } body.all #orig, body:not([data-step="1"]) #orig { display: none !important; }
+  @media (max-width: 700px) { #live { height: 240px; } }
+  a.pill { text-decoration: none; display: inline-block; } #end .bar .pill { font-size: 16px; padding: 10px 20px; }
+  .artonly { display: none; } body.all .artonly { display: block; }
   .guide p b { font-weight: 600; }
   .guide .pill { font-size: 16px; padding: 10px 20px; }
   /* steps 1–2: the wave alone, without its player and voice menu; the start: the sentence shows once you record */
   body[data-step="1"] #rowA .head, body[data-step="2"] #rowA .head { display: none; }
   body.intro:not(.asked) #text { display: none; }
-  body.intro #all { flex-basis: 100%; margin-top: 6px; opacity: .7; }
-  body:not(.intro) #all { display: none; }
+  body.intro:not(.go) #all { flex-basis: 100%; margin-top: 6px; opacity: .7; }
+  body.go #all, body:not(.intro) #all { display: none; }
   body:not(.all) .steplink, body.all #end { display: none; }
   /* phases: only the active one is on screen (the full article shows them all) */
-  body:not(.all):not(.intro) .lede { display: none; }
-  body:not(.all)[data-step="4"] #start, body:not(.all)[data-step="5"] #start, body:not(.all)[data-step="6"] #start,
-  body:not(.all)[data-step="5"] #saylist, body:not(.all)[data-step="6"] #say, body:not(.all) #saybar { display: none; }
+  body:not(.all).go .lede, body:not(.all):not(.intro) .lede { display: none; }
+  body:not(.all)[data-step="5"] #start, body:not(.all)[data-step="6"] #start,
+  body:not(.all) #saylist, body:not(.all) #sayfader, body:not(.all)[data-step="6"] #say, body:not(.all) #saybar { display: none; }
+  body:not(.all) #say { border: 0; padding-top: 0; }
   .guide-p { font-size: 19px; line-height: 1.5; margin: 0; max-width: 40em; }
   #say { view-transition-name: say; } #end { view-transition-name: end; }
   /* each step is one view transition: these parts glide to their new place instead of jumping */
-  h1 { view-transition-name: title; text-wrap: balance; } .lede { view-transition-name: lede; } .kicker { view-transition-name: kicker; }
-  #start { view-transition-name: start; } #rowA { view-transition-name: wave; } #fader { view-transition-name: fader; }
-  #say1 { view-transition-name: say1; } #recbox { view-transition-name: recbox; } #text { view-transition-name: prompt; }
+  h1 { text-wrap: balance; } .lede { view-transition-name: lede; } .kicker { view-transition-name: kicker; }
+  #start { view-transition-name: start; } #rowA { view-transition-name: wave; } #orig { view-transition-name: orig; } #fader { view-transition-name: fader; }
+  #say1 { view-transition-name: say1; } #work { view-transition-name: work; } #head { view-transition-name: head; } #recbox { view-transition-name: recbox; } #text { view-transition-name: prompt; }
   ::view-transition-group(*) { animation-duration: .5s; animation-timing-function: cubic-bezier(.3,.7,.2,1); }
   .prog i { grid-area: 1 / 1; height: 6px; border-radius: 3px; background: #e5483d; width: 0; }
 </style>
 </head>
 <body class="intro">
+<div id="topbar" aria-hidden="true"><i></i></div>
 <main>
-  <div class="kicker">mimi · kyutai · part 1 of 2 · <a href="../">part 2: the desk</a><span class="steplink"> · <a href="./">try it step by step</a></span></div>
-  <h1>Mimi – How few numbers make your voice?</h1>
+  <header id="head"><div class="kicker">mimi · kyutai · part 1 of 2 · <a href="../">part 2: the desk</a><span class="steplink"> · <a href="./">try it step by step</a></span></div>
+  <h1>Mimi – How few numbers make your voice?</h1><span id="stepname" class="mono"></span></header>
   <p class="lede">Say a sentence you like, somewhere quiet (background noise makes your voice hard for Mimi to pick out). Mimi, the codec inside Kyutai’s speech models, writes your voice down as
     numbers – then find out how few of them it takes until you recognise your own voice again.</p>
 
@@ -140,17 +178,19 @@
       <button class="linkish mono" id="sample">or try a sample voice</button>
       <button class="pill rec" id="next" hidden></button>
       <span id="recnote" class="mono">say any sentence, up to 6 s</span>
-      <button class="linkish mono" id="all">just the technical details? read the full article →</button>
+      <a class="linkish mono" id="all" href="../">just the technical details? read the full article →</a>
       <canvas id="live" hidden></canvas>
       <div class="prog" id="prog" hidden><i></i><span class="mono small"></span></div>
     </div>
-    <div class="canvasrow later" id="rowA" data-show="1"></div>
+    <canvas id="orig" class="paint later" data-show="1"></canvas>
+    <div class="canvasrow later" id="rowA" data-show="2"></div>
 
     <div class="fader later" id="fader" data-show="2">
       <span class="mono">layers</span>
-      <div><input type="range" id="n" min="0" max="32" value="32"><div class="ticks"><span class="t-narrow-hide" style="left:calc(0/32*(100% - 30px) + 15px)">0</span><span style="left:calc(1/32*(100% - 30px) + 15px)">1</span><span class="t-narrow-hide" style="left:calc(2/32*(100% - 30px) + 15px)">2</span><span style="left:calc(8/32*(100% - 30px) + 15px)">8</span><span style="left:calc(16/32*(100% - 30px) + 15px)">16</span><span style="left:calc(32/32*(100% - 30px) + 15px)">32</span></div></div>
+      <div class="track"><span class="ghost" aria-hidden="true"></span><input type="range" id="n" min="0" max="32" value="32"><div class="ticks"><span class="t-narrow-hide" style="left:calc(0/32*(100% - 30px) + 15px)">0</span><span style="left:calc(1/32*(100% - 30px) + 15px)">1</span><span class="t-narrow-hide" style="left:calc(2/32*(100% - 30px) + 15px)">2</span><span style="left:calc(8/32*(100% - 30px) + 15px)">8</span><span style="left:calc(16/32*(100% - 30px) + 15px)">16</span><span style="left:calc(32/32*(100% - 30px) + 15px)">32</span></div></div>
     </div>
     <div class="guide" id="say1" hidden></div>
+    <div class="guide work" id="work" hidden><div class="fig"></div><div class="gt"><p></p><div class="prog" id="wprog"><i></i><span class="mono small"></span></div></div></div>
     <div class="stops later" id="stops" data-show="99"><span class="mono">try</span>
       <button class="pill" data-n="1">1 · only the words</button><button class="pill" data-n="2">2 · your voice appears</button>
       <button class="pill" data-n="8">8 · what Moshi hears</button><button class="pill" data-n="32">32 · everything</button></div>
@@ -165,15 +205,15 @@
     </div>
   </section>
 
-  <section class="wide panel later" id="say" data-show="4">
-    <h2 style="margin-top:0" id="sayh">Your voice, saying something you never said</h2>
-    <p class="gist" style="margin-top:0" id="saygist">The same numbers, the other way round: Kyutai’s Pocket TTS writes Mimi’s moments for a new sentence, in <span class="whose">your</span> voice.</p>
+  <section class="wide panel later" id="say" data-show="5">
+    <h2 style="margin-top:0" id="sayh" class="artonly">Your voice, saying something you never said</h2>
+    <p class="gist artonly" style="margin-top:0" id="saygist">The same numbers, the other way round: Kyutai’s Pocket TTS writes Mimi’s moments for a new sentence, in <span class="whose">your</span> voice.</p>
     <div class="bar" id="saybar"><span class="mono">voice</span><select id="sayv" class="sayv"></select><span id="saytip" class="mono fine" style="flex-basis:auto;flex:1 1 16em"></span></div>
     <div class="fader" id="sayfader"><span class="mono">layers</span>
       <div><input type="range" id="sayn" min="1" max="32" value="32"><div class="ticks"><span style="left:calc(0/31*(100% - 30px) + 15px)">1</span><span class="t-narrow-hide" style="left:calc(1/31*(100% - 30px) + 15px)">2</span><span style="left:calc(7/31*(100% - 30px) + 15px)">8</span><span style="left:calc(15/31*(100% - 30px) + 15px)">16</span><span style="left:calc(31/31*(100% - 30px) + 15px)">32</span></div></div></div>
     <div id="saylist" class="saylist"></div>
     <div class="guide" id="say2" hidden></div>
-    <p class="gist later" style="margin-top:22px" data-show="99">Mimi’s numbers don’t know which language they carry. So the same voice can speak French and Spanish: Pocket TTS’s model for that language writes the moments, Mimi turns them into sound.</p>
+    <p class="gist later artonly" style="margin-top:22px" data-show="99">Mimi’s numbers don’t know which language they carry. So the same voice can speak French and Spanish: Pocket TTS’s model for that language writes the moments, Mimi turns them into sound.</p>
     <div id="saylangs" class="saylist later" style="margin-top:8px" data-show="5"></div>
     <div class="guide" id="say3" hidden></div>
   </section>
@@ -184,45 +224,10 @@
       words are left; then written again by Pocket TTS – in English, French and Spanish – from the same numbers.</p>
     <div id="card" class="sharecard" hidden><img id="cardimg" alt="Your voice as Mimi writes it: the coloured wave, with how many numbers it takes">
       <button class="pill rec" id="share">⇪ Share your card</button></div>
-    <div class="bar" style="margin-top:16px"><button class="pill" id="toarticle">Read the full article →</button>
-      <a class="pill" href="../">Part 2: the desk →</a><a class="pill" href="./">↺ Start again</a></div>
+    <div class="bar" style="margin-top:16px"><a class="pill rec" id="toarticle" href="../">Read the full article: how Mimi does it →</a><a class="pill" href="./">↺ Start again</a></div>
   </section>
 
-  <div id="explain" class="later" data-show="99">
-  <h2>What happens to your voice</h2>
-  <p>Mimi cut your sentence into moments of 80 ms – 12.5 a second – and wrote each one down as a stack of up to 32
-    numbers, one per layer. The first is a <b>caption</b> of what is said; the rest are a <b>sketch</b> of how it
-    sounds. Sliding down, you heard the sketch fall away: the words stay longest, your voice goes next. Somewhere
-    around 8 layers – 100 numbers a second – most people still recognise themselves.</p>
-  <h2>Why Kyutai does this</h2>
-  <p>Kyutai’s speech models, like Moshi, never touch sound. They talk by writing these numbers, one moment after
-    another, the way a chatbot writes words – Moshi writes 8 layers. The fewer numbers a second of speech needs, the
-    less the model has to write, and the faster it can answer: that is what lets Moshi talk back in real time.
-    Mimi turns its numbers back into a voice.</p>
-  <h2>And your clone?</h2>
-  <p>It works the same way. Kyutai’s Pocket TTS listens to your recording, then writes Mimi’s moments for
-    a sentence you never said, 12.5 a second, and a version of Mimi’s decoder turns them into sound. None of your
-    recording is copied – your voice is written again from scratch. French and Spanish work because Mimi’s
-    32 layers are the same for every language; only the model that writes them has to learn the language.</p>
-  <h2>Who is speaking?</h2>
-  <p>The caption barely knows: from a single 80 ms moment of caption, a guess at which of twelve voices is speaking
-    is right 10% of the time – a blind guess gets 8%. With the whole sketch it reaches 40%.</p>
-  <svg id="chart" viewBox="0 0 640 230" role="img" aria-label="Chance of guessing the speaker from one moment, by layers"></svg>
-
-  <div class="next panel">
-    <div><b>How does Mimi do it?</b><br>Part 2 takes Mimi apart layer by layer: hear each of the 32 layers on its own,
-      see how the caption and the sketch are made, and what every layer costs.</div>
-    <a class="pill on" href="../">More in depth →</a>
-  </div>
-
-  <details class="note"><summary>How this is made</summary>every wave is Mimi really decoding the recording from layers 1 to n (2 to n with the
-    caption off), drawn as its loudness outline. Each
-    sound is set to the same peak level, so thin decodes sound louder than they are. Voices: twelve built-in voices of Kyutai’s <a href="https://github.com/kyutai-labs/pocket-tts">Pocket TTS</a>. That
-    the first layer holds the words and the rest the voice is known (<a href="https://arxiv.org/abs/2308.16692">SpeechTokenizer</a>,
-    <a href="https://arxiv.org/abs/2410.00037">Moshi</a>); this page lets you see and hear it. Mimi by
-    <a href="https://github.com/kyutai-labs/moshi">Kyutai</a>, CC BY 4.0. Made by Michael Kittel.</details>
-  </div>
 </main>
-<script src="paint.js?v=2026-12-10b"></script>
+<script src="paint.js?v=2026-12-10g"></script>
 </body>
 </html>
