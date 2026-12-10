@@ -155,6 +155,7 @@
   .guide-p { font-size: 19px; line-height: 1.5; margin: 0; max-width: 40em; }
   #say { view-transition-name: say; } #end { view-transition-name: end; }
   /* each step is one view transition: these parts glide to their new place instead of jumping */
+  #head .kicker { line-height: 1.7; text-wrap: balance; } #head .kicker a, #head .kicker .nw, #head .kicker .steplink { white-space: nowrap; }
   h1 { text-wrap: balance; } .lede { view-transition-name: lede; } .kicker { view-transition-name: kicker; }
   #start { view-transition-name: start; } #rowA { view-transition-name: wave; } #orig { view-transition-name: orig; } #fader { view-transition-name: fader; }
   #say1 { view-transition-name: say1; } #work { view-transition-name: work; } #head { view-transition-name: head; } #recbox { view-transition-name: recbox; } #text { view-transition-name: prompt; }
@@ -186,7 +187,7 @@
 <body class="intro">
 <div id="topbar" aria-hidden="true"><i></i></div>
 <main>
-  <header id="head"><div class="kicker">mimi · kyutai · part 1 of 2 · <a href="../">part 2: the full article</a><span class="steplink"> · <a href="./">try it step by step</a></span></div>
+  <header id="head"><div class="kicker">mimi · kyutai · part 1 of 2 <span class="nw">· <a href="../">part 2: the full article</a></span><span class="steplink"> · <a href="./">try it step by step</a></span></div>
   <h1>Mimi – How few numbers make your voice?</h1><span id="stepname" class="mono"></span></header>
   <p class="lede">Mimi is a codec: it turns sound into numbers and back into sound – like MP3, but learned by a neural network,
     and far more compact. Say a sentence somewhere quiet, let Mimi write your voice down as numbers – then find out how few of them still sound like you.</p>
@@ -251,6 +252,6 @@
   </section>
 
 </main>
-<script src="paint.js?v=2026-12-10p"></script>
+<script src="paint.js?v=2026-12-10q"></script>
 </body>
 </html>
