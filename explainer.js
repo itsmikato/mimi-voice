@@ -31,7 +31,9 @@
   const layerColor = (k) => k === 0 ? "#0a0a0a" : k < 8 ? mix(C.orange, C.pink, (k - 1) / 6) : mix(C.lavender, C.cyan, (k - 8) / 23);
 
   const root = document.getElementById("explainer");
-  const W = 720, H = 470, CY = 224;
+  // on a phone the 720-wide scene shrinks to about half: text and the gaps around it grow by S so it stays readable
+  const S = matchMedia("(max-width: 640px)").matches ? 1.8 : 1;
+  const W = 720, H = 470 + (S > 1 ? 56 : 0), CY = 224 + (S > 1 ? 20 : 0);
   const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Diagram of how Mimi encodes audio into one semantic token and up to 31 acoustic tokens per frame, and decodes them back" }, root);
 
   // --- definitions ---------------------------------------------------------------------------
@@ -71,8 +73,8 @@
 
   const X = { in: 26, enc: 112, sp: 300, plus: 432, tokens: 494, dec: 594, out: 646 };
   const R = { enc: 40, dec: 40 };
-  const MS = { x: X.sp, y: 112, r: 56 };      // meaning space (layer 1)
-  const SS = { x: X.sp, y: 316, r: 94 };      // sound space (layers 2–32)
+  const MS = { x: X.sp, y: 112 + (S > 1 ? 30 : 0), r: 56 };      // meaning space (layer 1)
+  const SS = { x: X.sp, y: 316 + (S > 1 ? 8 : 0), r: 94 };      // sound space (layers 2–32)
 
   // ribbon: sound → encoder, then splits into the two spaces, joins at "+", → decoder → sound
   const ribbonIn = el("path", { fill: "none", stroke: "url(#ribbon)", "stroke-width": 7, "stroke-linecap": "round" }, svg);
@@ -95,11 +97,13 @@
     return el("g", { fill: "none", "stroke-width": 2.2, "stroke-linecap": "round" }, g);
   }
   const label = (x, y, cls, text, anchor = "middle", parent = svg) => {
-    const t = el("text", { x, y, class: cls, "text-anchor": anchor }, parent); t.textContent = text; return t;
+    const t = el("text", { x, y, class: cls, "text-anchor": anchor }, parent); t.textContent = text;
+    if (S > 1) t.style.fontSize = ({ qname: 12.5, qstep: 11 }[cls] || 11) * S + "px";
+    return t;
   };
   const step = (x, y, n) => {
-    el("circle", { cx: x, cy: y, r: 9, fill: "#fff", stroke: "#1d1f4f", "stroke-width": 1.2 }, svg);
-    label(x, y + 3.6, "qstep", n);
+    el("circle", { cx: x, cy: y, r: 9 * S, fill: "#fff", stroke: "#1d1f4f", "stroke-width": 1.2 }, svg);
+    label(x, y + 3.6 * S, "qstep", n);
   };
 
   // encoder: three nested listening arcs
@@ -109,8 +113,8 @@
     el("path", { d: `M ${X.enc - 10 + r * Math.cos(-0.9)} ${CY + r * Math.sin(-0.9)} A ${r} ${r} 0 0 1 ${X.enc - 10 + r * Math.cos(0.9)} ${CY + r * Math.sin(0.9)}`, stroke: c }, encArt);
   });
   el("circle", { cx: X.enc - 12, cy: CY, r: 3, fill: C.peach, stroke: "none" }, encArt);
-  label(X.enc, CY + R.enc + 20, "qname", "encoder");
-  label(X.enc, CY + R.enc + 35, "qsize", "80 ms → one vector");
+  label(X.enc - (S > 1 ? 4 : 0), CY + R.enc + 20 * S, "qname", "encoder");
+  label(X.enc - (S > 1 ? 4 : 0), CY + R.enc + 35 * S, "qsize", S > 1 ? "80 ms → 1 vector" : "80 ms → one vector");
   step(X.enc, CY - R.enc - 16, "1");
 
   // decoder: a waveform being unpacked
@@ -121,14 +125,14 @@
     d += (i ? "L" : "M") + px.toFixed(1) + " " + (CY + Math.sin(i * 1.25) * env * r * 0.7).toFixed(1);
   }
   el("path", { d, stroke: C.orange }, decArt);
-  label(X.dec, CY + R.dec + 20, "qname", "decoder");
-  label(X.dec, CY + R.dec + 35, "qsize", "24,000 samples/s");
+  label(X.dec + (S > 1 ? 22 : 0), CY + R.dec + 20 * S, "qname", "decoder");
+  label(X.dec + (S > 1 ? 22 : 0), CY + R.dec + 35 * S, "qsize", "24,000 samples/s");
   step(X.dec, CY - R.dec - 16, "4");
 
   // "+": the caption and the sketch are added before decoding
   el("circle", { cx: X.plus, cy: CY, r: 13, fill: "#fff", stroke: "#1d1f4f", "stroke-width": 1.5 }, svg);
-  label(X.plus, CY + 5.5, "qname", "+");
-  label(X.plus, CY + 32, "qsize", "summed");
+  label(X.plus, CY + 4 + 1.5 * S, "qname", "+");
+  label(X.plus, CY + 32 * S, "qsize", "summed");
 
   // --- a space: navy circle, faint dots for its 2,048 entries --------------------------------
   function space(S, id, seed) {
@@ -145,11 +149,11 @@
     return inside;
   }
   const mIn = space(MS, "meaning-clip", 101), sIn = space(SS, "sound-clip", 701);
-  label(MS.x, MS.y - MS.r - 24, "qname", "semantic level (meaning)");
-  label(MS.x, MS.y - MS.r - 10, "qsize", "layer 1 · 1 of 2,048 entries");
-  label(SS.x, SS.y + SS.r + 18, "qname", "acoustic levels (RVQ)");
-  label(SS.x, SS.y + SS.r + 32, "qsize", "layers 2–32 · residual steps");
-  const missText = label(SS.x, SS.y + SS.r + 46, "qsize", "");
+  label(MS.x, MS.y - MS.r - 24 * S, "qname", "semantic level (meaning)");
+  label(MS.x, MS.y - MS.r - 10 * S, "qsize", "layer 1 · 1 of 2,048 entries");
+  label(SS.x, SS.y + SS.r + 18 * S, "qname", "acoustic levels (RVQ)");
+  label(SS.x, SS.y + SS.r + 32 * S, "qsize", "layers 2–32 · residual steps");
+  const missText = label(SS.x, SS.y + SS.r + 46 * S, "qsize", "");
   step(MS.x - MS.r * 0.72 - 12, MS.y - MS.r * 0.72 - 10, "2");
   step(SS.x - SS.r * 0.72 - 12, SS.y + SS.r * 0.72 + 10, "3");
 
@@ -161,9 +165,9 @@
   // sketch: the real sound of this frame (target) and a chain of 31 arrows closing in on it
   const T = { x: SS.x + 46, y: SS.y - 38 }, O = { x: SS.x - 60, y: SS.y + 44 };
   el("circle", { cx: O.x, cy: O.y, r: 3, fill: C.cream, opacity: 0.7 }, sIn);
-  label(O.x, O.y + 18, "qlabel light", "start", "middle", sIn);
+  if (S === 1) label(O.x, O.y + 18, "qlabel light", "start", "middle", sIn);
   const target = el("circle", { cx: T.x, cy: T.y, r: 7, fill: "none", stroke: C.coral, "stroke-width": 2 }, sIn);
-  label(T.x - 12, T.y - 11, "qlabel light", "encoder output", "end", sIn);
+  if (S === 1) label(T.x - 12, T.y - 11, "qlabel light", "encoder output", "end", sIn);
 
   // ideal chain for layers 2–32: what is left after j layers shrinks gently (illustrative)
   const ideal = [null];
@@ -194,18 +198,19 @@
   const cellY = (k) => top + k * cellH + (k ? gap : 0);
   const cells = [];
   for (let k = 0; k < L; k++) cells.push(el("rect", { x: X.tokens - 9, y: cellY(k) + 0.6, width: 18, height: cellH - 1.2, rx: 1.5, fill: layerColor(k) }, svg));
-  label(X.tokens + 20, cellY(0) + 5, "qsize", "1", "start");
-  label(X.tokens + 20, cellY(1) + 5, "qsize", "2", "start");
-  label(X.tokens + 20, cellY(31) + 5, "qsize", "32", "start");
-  label(X.tokens, top - 16, "qname", "tokens");
-  label(X.tokens, top + colH + 22, "qsize", "one column");
-  label(X.tokens, top + colH + 36, "qsize", "per 80 ms");
+  const tx = S > 1 ? X.tokens - 20 : X.tokens + 20, ta = S > 1 ? "end" : "start";
+  label(tx, cellY(0) + 5, "qsize", "1", ta);
+  if (S === 1) label(tx, cellY(1) + 5, "qsize", "2", ta);
+  label(tx, cellY(31) + 5, "qsize", "32", ta);
+  label(X.tokens, top - 16 * S, "qname", "tokens");
+  label(X.tokens, top + colH + 22 * S, "qsize", "one column");
+  label(X.tokens, top + colH + 36 * S, "qsize", "per 80 ms");
 
   // sound in and out
   const waveIn = el("path", { fill: "none", stroke: C.coral, "stroke-width": 2.2, "stroke-linecap": "round" }, svg);
   const waveOut = el("path", { fill: "none", stroke: C.coral, "stroke-width": 2.2, "stroke-linecap": "round" }, svg);
-  label(X.in + 22, CY + 36, "qlabel", "sound");
-  label(X.out + 26, CY + 36, "qlabel", "sound");
+  label(X.in + 22, S > 1 ? CY - 22 : CY + 36, "qlabel", "sound");
+  label(X.out + 26, S > 1 ? CY - 22 : CY + 36, "qlabel", "sound");
 
   // --- state, shared with the desk -------------------------------------------------------------
   let end = { x: O.x, y: O.y }, endCur = { ...end };
