@@ -182,10 +182,13 @@
     voice.</p>
 
   <h2 class="step"><span>10</span>Writing a voice that was never recorded</h2>
-  <p>The clone in Part 1 works the same way. Kyutai’s Pocket TTS listens to your recording, then writes Mimi’s moments for a
-    sentence you never said, 12.5 a second, and a version of Mimi’s decoder turns them into sound. None of your recording is
-    copied – your voice is written again from scratch. French and Spanish work because Mimi’s 32 layers are the same for every
-    language; only the model that writes them has to learn the language.</p>
+  <p>The clone in Part 1 is made by Kyutai’s Pocket TTS. It listens to your recording, then generates a sentence you never
+    said, frame by frame. It doesn’t write Mimi’s 2,048-entry numbers: it predicts continuous frames of its own codec, which
+    is built on Mimi’s design, and that codec’s decoder turns them into sound
+    (<a href="https://arxiv.org/abs/2509.06926">CALM paper</a>). None of your recording is copied – your voice is generated
+    again from scratch. So that you can slide the layers on the clone too, the page then has Mimi write the clone’s sound down
+    as its usual 32 layers. French and Spanish work because the codec doesn’t care about the language; only the model that
+    writes the frames has to learn it.</p>
 
   <p class="small" style="margin-top:40px">How Part 1 is made: every wave is Mimi really decoding the recording from layers 1 to n,
     drawn as its loudness outline; each sound is set to the same peak level, so thin decodes sound louder than they are. That the
