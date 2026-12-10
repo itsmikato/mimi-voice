@@ -390,7 +390,12 @@
     const same = n === step && guideBox; step = n;
     if (n === 6) setTimeout(showCard, 50);
     if (!same && n >= 1 && n <= 3) into("say1");
-    if (!same && n >= 4) setTimeout(() => scrollTo({ top: 0, behavior: "smooth" }), 60);   // a new phase: from its top
+    if (!same && (n === 4 || n === 6)) setTimeout(() => scrollTo({ top: 0, behavior: "smooth" }), 60);   // a new phase: from its top
+    if (!same && n === 5) into("say3");                         // French/Spanish: its text, not the top (on a phone it was below)
+    const w = fromSample ? `${D.voices[sampleV]}’s` : "your";    // the sample voice isn't "your voice"
+    document.querySelectorAll(".whose").forEach((e) => e.textContent = w);
+    document.querySelectorAll(".Whose").forEach((e) => e.textContent = w[0].toUpperCase() + w.slice(1));
+    $("sayh").textContent = fromSample ? `${D.voices[sampleV]}, saying a new sentence` : "Your voice, saying something you never said";
     glide(() => {
       document.body.classList.toggle("intro", n === 0 && !showAll); document.body.dataset.step = n;
       const rb = $("record");

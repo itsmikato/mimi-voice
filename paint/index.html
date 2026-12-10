@@ -129,7 +129,7 @@
 <main>
   <div class="kicker">mimi · kyutai · part 1 of 2 · <a href="../">part 2: the desk</a><span class="steplink"> · <a href="./">try it step by step</a></span></div>
   <h1>Mimi – How few numbers make your voice?</h1>
-  <p class="lede">Say a sentence you like. Mimi, the codec inside Kyutai’s speech models, writes your voice down as
+  <p class="lede">Say a sentence you like, somewhere quiet (background noise makes your voice hard for Mimi to pick out). Mimi, the codec inside Kyutai’s speech models, writes your voice down as
     numbers – then find out how few of them it takes until you recognise your own voice again.</p>
 
   <section class="wide panel" id="start">
@@ -166,8 +166,8 @@
   </section>
 
   <section class="wide panel later" id="say" data-show="4">
-    <h2 style="margin-top:0">Your voice, saying something you never said</h2>
-    <p class="gist" style="margin-top:0">The same numbers, the other way round: Kyutai’s Pocket TTS writes Mimi’s moments for a new sentence, in your voice.</p>
+    <h2 style="margin-top:0" id="sayh">Your voice, saying something you never said</h2>
+    <p class="gist" style="margin-top:0" id="saygist">The same numbers, the other way round: Kyutai’s Pocket TTS writes Mimi’s moments for a new sentence, in <span class="whose">your</span> voice.</p>
     <div class="bar" id="saybar"><span class="mono">voice</span><select id="sayv" class="sayv"></select><span id="saytip" class="mono fine" style="flex-basis:auto;flex:1 1 16em"></span></div>
     <div class="fader" id="sayfader"><span class="mono">layers</span>
       <div><input type="range" id="sayn" min="1" max="32" value="32"><div class="ticks"><span style="left:calc(0/31*(100% - 30px) + 15px)">1</span><span class="t-narrow-hide" style="left:calc(1/31*(100% - 30px) + 15px)">2</span><span style="left:calc(7/31*(100% - 30px) + 15px)">8</span><span style="left:calc(15/31*(100% - 30px) + 15px)">16</span><span style="left:calc(31/31*(100% - 30px) + 15px)">32</span></div></div></div>
@@ -180,7 +180,7 @@
 
   <section class="wide panel later" id="end" data-show="6">
     <h2 style="margin-top:0">That’s the whole trip</h2>
-    <p class="guide-p endp">Your voice, written down by Mimi as 12.5 moments a second; cut back to its caption, where only the
+    <p class="guide-p endp"><span class="Whose">Your</span> voice, written down by Mimi as 12.5 moments a second; cut back to its caption, where only the
       words are left; then written again by Pocket TTS – in English, French and Spanish – from the same numbers.</p>
     <div id="card" class="sharecard" hidden><img id="cardimg" alt="Your voice as Mimi writes it: the coloured wave, with how many numbers it takes">
       <button class="pill rec" id="share">⇪ Share your card</button></div>
@@ -223,6 +223,6 @@
     <a href="https://github.com/kyutai-labs/moshi">Kyutai</a>, CC BY 4.0. Made by Michael Kittel.</details>
   </div>
 </main>
-<script src="paint.js?v=2026-12-09u"></script>
+<script src="paint.js?v=2026-12-10b"></script>
 </body>
 </html>
