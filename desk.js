@@ -4,8 +4,9 @@
   const data = await (await fetch("data.json")).json();
   const L = data.layers, FPS = data.frameRate, BITS = Math.log2(data.codebook) * FPS; // 137.5 bit/s per layer
   const RAW = 24000 * 16;
-  const PAL = [[232, 230, 246], [169, 154, 240], [98, 196, 230], [246, 160, 77], [240, 100, 90]]; // quiet → loud shapes
-  const SRC_COL = { poem: "#1d1f4f", french: "#62c4e6", you: "#a99af0" };
+  const PAL = [[236, 236, 240], [127, 230, 224], [94, 224, 255], [154, 135, 240], [255, 106, 213], [255, 62, 165]]; // quiet → loud shapes: Part 1's neon
+  const INK = [[222, 222, 226], [10, 10, 10]];                 // layer 1, the caption: black, as in Part 1
+  const SRC_COL = { poem: "#ff3ea5", french: "#5ee0ff", you: "#9a87f0" };
   const PLAY = '<svg viewBox="0 0 18 18"><path d="M5 3 L15 9 L5 15 Z" fill="#1d1f4f"/></svg>';
   const STOP = '<svg viewBox="0 0 18 18"><rect x="4" y="4" width="10" height="10" fill="#1d1f4f"/></svg>';
 
@@ -83,9 +84,9 @@
   // ---------- the score ----------
   const G = { left: 92, right: 130, top: 8, bottom: 26 };
   const lerp = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
-  function color(tone) {
-    const t = tone * (PAL.length - 1), i = Math.floor(t);
-    return lerp(PAL[i], PAL[Math.min(i + 1, PAL.length - 1)], t - i);
+  function color(tone, row = 1) {
+    const P = row === 0 ? INK : PAL, t = tone * (P.length - 1), i = Math.floor(t);
+    return lerp(P[i], P[Math.min(i + 1, P.length - 1)], t - i);
   }
   const active = (row) => S.orig ? true : S.solo != null ? row === S.solo : row < S.n && (row > 0 || S.meaning);
   let hover = null;
@@ -103,7 +104,7 @@
     for (let r = 0; r < L; r++) {
       const on = active(r), y = G.top + r * rh;
       for (let t = 0; t < T; t++) {
-        const c = color(tones[r][t]);
+        const c = color(tones[r][t], r);
         g.fillStyle = on ? `rgb(${c})` : `rgba(${c},0.1)`;
         g.fillRect(G.left + t * cw, y, Math.max(1, cw - 1), Math.max(1, rh - 1));
       }
@@ -141,7 +142,7 @@
     // playhead
     if (cur) {
       const x = G.left + position() / S.src.duration * gw;
-      g.strokeStyle = "#f0645a"; g.lineWidth = 2; g.beginPath(); g.moveTo(x, G.top - 4); g.lineTo(x, G.top + gh + 4); g.stroke();
+      g.strokeStyle = "#e5483d"; g.lineWidth = 2; g.beginPath(); g.moveTo(x, G.top - 4); g.lineTo(x, G.top + gh + 4); g.stroke();
     }
   }
   (function tick() { if (cur) draw(); requestAnimationFrame(tick); })();
@@ -233,7 +234,7 @@
     ["The poem typed out as text", textBits],
   ];
   const lo = Math.log10(50), hi = Math.log10(RAW);
-  $("sizes").innerHTML = rows.map(([name, bps]) => `<tr><td>${name}</td><td class="meter"><i style="width:${((Math.log10(bps) - lo) / (hi - lo) * 100).toFixed(1)}%;${name.startsWith("Mimi") ? "" : "background:rgba(29,31,79,.3)"}"></i></td><td>${bps >= 1000 ? (bps / 1000).toFixed(bps >= 10000 ? 0 : 1) + " kbit/s" : Math.round(bps) + " bit/s"}</td></tr>`).join("");
+  $("sizes").innerHTML = rows.map(([name, bps]) => `<tr><td>${name}</td><td class="meter"><i style="width:${((Math.log10(bps) - lo) / (hi - lo) * 100).toFixed(1)}%;${name.startsWith("Mimi") ? "background:#ff3ea5" : "background:rgba(10,10,10,.22)"}"></i></td><td>${bps >= 1000 ? (bps / 1000).toFixed(bps >= 10000 ? 0 : 1) + " kbit/s" : Math.round(bps) + " bit/s"}</td></tr>`).join("");
 
   // ---------- quality curve ----------
   function drawCurve() {

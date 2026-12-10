@@ -479,7 +479,7 @@
   function figCompare() {
     return `<svg viewBox="0 0 220 96">
       <text x="0" y="12">original · 24,000 numbers a second</text>
-      <rect x="0" y="18" width="210" height="14" rx="2" fill="#1d1f4f" opacity=".85"/>
+      <rect x="0" y="18" width="210" height="14" rx="2" fill="#0a0a0a"/>
       <text x="0" y="56">Mimi’s copy · 400 a second</text>
       <rect x="0" y="62" width="3.5" height="14" rx="1" fill="#ff3ea5"/>
       <text x="10" y="73" fill="#ff3ea5">60× fewer – and it sounds the same</text></svg>`;
@@ -561,6 +561,10 @@
     if (n === 6) setTimeout(showCard, 50);
     if (!same && n === 2) setTimeout(() => { const r = $("rowA").getBoundingClientRect();   // the copy sweeps out here: the waves in view, not the card
       if (r.top < 60 || r.bottom > innerHeight) scrollBy({ top: r.top - 70, behavior: "smooth" }); }, 420);
+    else if (!same && n === 1) setTimeout(() => { const o = $("orig").getBoundingClientRect(), c = $("say1").getBoundingClientRect();
+      // the black wave's top in view first; then as much of the card as fits
+      const d = Math.max(Math.min(c.bottom - innerHeight + 24, o.top - 70), o.top - 70 > 0 ? 0 : o.top - 70);
+      if (Math.abs(d) > 8) scrollBy({ top: d, behavior: "smooth" }); }, 420);
     else if (!same && n >= 1 && n <= 3) into("say1");
     if (n === 1) setTimeout(() => { drawOrig(); if (origFresh) { origFresh = false; playOrig(); } }, 450);   // first the original, as the microphone heard it
     if (n !== 1) stopOrig();

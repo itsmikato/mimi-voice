@@ -10,8 +10,8 @@
 
 (() => {
   const C = {
-    arch: "#141638", coral: "#f0645a", orange: "#f6a04d", peach: "#f7c9a9", pink: "#ef8fae",
-    lavender: "#a99af0", cyan: "#62c4e6", cream: "#f8eee4",
+    arch: "#0a0a0a", coral: "#ff3ea5", orange: "#ffe600", peach: "#ff9a87", pink: "#ff6ad5",   // Part 1's neon, on white
+    lavender: "#9a87f0", cyan: "#5ee0ff", cream: "#ffffff",
   };
   const L = 32;
   const NS = "http://www.w3.org/2000/svg";
@@ -28,7 +28,7 @@
     return `rgb(${A.map((v, i) => Math.round(v + (B[i] - v) * t))})`;
   };
   // one colour per layer: coral for the caption (layer 1), warm for 2–8, cool for the fine detail
-  const layerColor = (k) => k === 0 ? C.coral : k < 8 ? mix(C.orange, C.pink, (k - 1) / 6) : mix(C.lavender, C.cyan, (k - 8) / 23);
+  const layerColor = (k) => k === 0 ? "#0a0a0a" : k < 8 ? mix(C.orange, C.pink, (k - 1) / 6) : mix(C.lavender, C.cyan, (k - 8) / 23);
 
   const root = document.getElementById("explainer");
   const W = 720, H = 470, CY = 224;
@@ -58,7 +58,7 @@
 
   // --- the scene -----------------------------------------------------------------------------
   el("rect", { x: 0, y: 0, width: W, height: H, rx: 12, fill: "#fff" }, svg);
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 0; i++) {                               // (the old pastel columns and haze: off, plain white like Part 1)
     const w = 30 + rnd(i + 3) * 34, x = 40 + i * 116 + rnd(i) * 30, top = 30 + rnd(i + 9) * 80 + 30;
     el("path", { d: `M ${x} ${H} L ${x} ${top + w / 2} A ${w / 2} ${w / 2} 0 0 1 ${x + w} ${top + w / 2} L ${x + w} ${H} Z`, fill: "url(#column)" }, svg);
   }
@@ -67,8 +67,7 @@
     const a = (i / 72) * Math.PI * 2, k = 1 + 0.07 * Math.sin(3 * a + 1) + 0.04 * Math.cos(5 * a);
     blob += (i ? "L" : "M") + (360 + Math.cos(a) * 330 * k).toFixed(1) + " " + (CY + Math.sin(a) * 170 * k).toFixed(1);
   }
-  el("path", { d: blob + "Z", fill: "url(#cloud)" }, svg);
-  el("path", { d: blob + "Z", fill: "#000", filter: "url(#speckle-dark)", opacity: 0.35 }, svg);
+
 
   const X = { in: 26, enc: 112, sp: 300, plus: 432, tokens: 494, dec: 594, out: 646 };
   const R = { enc: 40, dec: 40 };
@@ -78,7 +77,7 @@
   // ribbon: sound → encoder, then splits into the two spaces, joins at "+", → decoder → sound
   const ribbonIn = el("path", { fill: "none", stroke: "url(#ribbon)", "stroke-width": 7, "stroke-linecap": "round" }, svg);
   const ribbonOut = el("path", { fill: "none", stroke: "url(#ribbon)", "stroke-width": 7, "stroke-linecap": "round" }, svg);
-  const branch = (x0, y0, x1, y1) => el("path", { d: `M ${x0} ${y0} C ${(x0 + x1) / 2} ${y0}, ${(x0 + x1) / 2} ${y1}, ${x1} ${y1}`, fill: "none", stroke: C.peach, "stroke-width": 5, "stroke-linecap": "round", opacity: 0.85 }, svg);
+  const branch = (x0, y0, x1, y1) => el("path", { d: `M ${x0} ${y0} C ${(x0 + x1) / 2} ${y0}, ${(x0 + x1) / 2} ${y1}, ${x1} ${y1}`, fill: "none", stroke: "rgba(10,10,10,.14)", "stroke-width": 4, "stroke-linecap": "round" }, svg);
   branch(X.enc + R.enc - 4, CY, MS.x - MS.r + 4, MS.y); branch(X.enc + R.enc - 4, CY, SS.x - SS.r + 4, SS.y);
   branch(MS.x + MS.r - 4, MS.y, X.plus, CY); branch(SS.x + SS.r - 4, SS.y, X.plus, CY);
   const yAt = (x, t) => CY + Math.sin(x / 38 + t * 1.6) * 5;
@@ -92,7 +91,7 @@
   function part(cx, r) {
     const g = el("g", {}, svg);
     el("path", { d: circle(cx, CY, r), fill: C.arch }, g);
-    el("path", { d: circle(cx, CY, r), fill: "#000", filter: "url(#speckle-light)", opacity: 0.25 }, g);
+
     return el("g", { fill: "none", "stroke-width": 2.2, "stroke-linecap": "round" }, g);
   }
   const label = (x, y, cls, text, anchor = "middle", parent = svg) => {
@@ -136,7 +135,7 @@
     const clip = el("clipPath", { id }, defs); el("path", { d: circle(S.x, S.y, S.r) }, clip);
     const g = el("g", {}, svg);
     el("path", { d: circle(S.x, S.y, S.r), fill: C.arch }, g);
-    el("path", { d: circle(S.x, S.y, S.r), fill: "#000", filter: "url(#speckle-light)", opacity: 0.22 }, g);
+
     const inside = el("g", { "clip-path": `url(#${id})` }, g);
     const n = Math.round(140 * (S.r / 120) ** 2);
     for (let i = 0; i < n; i++) {
@@ -179,8 +178,8 @@
   }
   function arrow(parent, k, x0, y0, x1, y1) {
     const g = el("g", {}, parent);
-    const line = el("line", { stroke: layerColor(k), "stroke-width": k === 0 ? 3.4 : k < 8 ? 2.6 : 1.8, "stroke-linecap": "round" }, g);
-    const head = el("path", { fill: layerColor(k) }, g);
+    const line = el("line", { stroke: k === 0 ? "#fff" : layerColor(k), "stroke-width": k === 0 ? 3.4 : k < 8 ? 2.6 : 1.8, "stroke-linecap": "round" }, g);
+    const head = el("path", { fill: k === 0 ? "#fff" : layerColor(k) }, g);
     const cur = { x0, y0, x1, y1, a: 0.12 };
     return { k, g, line, head, cur, to: { ...cur } };
   }
