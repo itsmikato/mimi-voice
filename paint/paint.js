@@ -182,7 +182,7 @@
   // steps 2–3: the original above, Mimi's copy below. "extract": the copy sweeps out of the original into its place;
   // "again": the two laid on top of each other for a few seconds, at whatever number of layers the slider is on
   async function compare(mode = "again", then) {
-    if (mode === "again") { const r = $("rowA").getBoundingClientRect();   // on a phone the waves may be above the screen
+    if (mode === "again" && !PHONE()) { const r = $("rowA").getBoundingClientRect();   // on a phone the waves may be above the screen
       if (r.top < 0 || r.top > innerHeight * 0.6) scrollBy({ top: r.top - 70, behavior: "smooth" }); }
     const r = rec(S.s, S.v[0]); if (!r) return;
     let env; try { env = await envFor(r); } catch { return; }
@@ -210,7 +210,7 @@
   // iPhone: switching the audio session back after a take can leave the old audio context frozen (sounds "start" but
   // its clock never moves: no sound, and the copy, which draws as it plays, stays empty). So after a take the page
   // starts a fresh one, and every tap wakes it (iOS only lets audio start inside a tap).
-  function freshAudio() { const old = ctx; ctx = null; try { tapReady = null; } catch {} if (old) setTimeout(() => { try { old.close(); } catch {} }, 0); audio().resume(); }
+  function freshAudio() { try { stopAll(); stopOrig(); stopSay(); } catch {} const old = ctx; ctx = null; try { tapReady = null; } catch {} if (old) setTimeout(() => { try { old.close(); } catch {} }, 0); audio().resume(); }
   const wake = () => { if (ctx && ctx.state !== "running") { if (ctx.state === "closed" || ctx.state === "interrupted") freshAudio(); else ctx.resume(); } };
   for (const ev of ["touchend", "click"]) addEventListener(ev, wake, true);
   // every decode is set to the same peak, so the buzzy caption-only version (1 layer) sounds loudest: play it quieter
@@ -248,7 +248,7 @@
     document.querySelectorAll(".play").forEach((b) => b.textContent = "▶\uFE0E");
   }
   async function play(i, then, orig = false) {
-    if (playing[i]) { stopAll(); return render(); }
+    if (playing[i] && ctx && ctx.state === "running") { stopAll(); return render(); }   // a context not running yet: restart, don't stop
     stopAll();
     const c = audio(); c.resume(); const r = rec(S.s, S.v[i]); const b = await load(r, orig); if (!b) return then && then();
     const src = c.createBufferSource(); src.buffer = b; out(c, src, orig ? 32 : S.n); src.start();
@@ -457,7 +457,11 @@
       b.className = main ? "pill rec" : "pill"; b.textContent = label; b.onclick = act; bar.append(b); });
     document.querySelectorAll(".guide").forEach((g) => g.hidden = showAll || g !== guideBox);
   }
+  // phone: the waves and the slider are pinned at the top, so a new step starts from the top of the scene, not its text
+  const PHONE = () => matchMedia("(max-width: 700px)").matches && !showAll;
+  function phoneTop() { setTimeout(() => { const t = $("start").getBoundingClientRect().top - 4; if (Math.abs(t) > 8) scrollBy({ top: t, behavior: "smooth" }); }, 420); }
   function into(id) {                                          // after the glide: bring the new text into view
+    if (PHONE() && step >= 1 && step <= 4) return phoneTop();
     setTimeout(() => { const r = $(id).getBoundingClientRect();
       if (r.bottom > innerHeight - 16 || r.top < 0) scrollBy({ top: Math.min(r.top - 90, r.bottom - innerHeight + 32), behavior: "smooth" }); }, 420);
   }
@@ -547,7 +551,7 @@
     stopAll(); stopSay(); if (S.v[0] === orig.v && S.s === orig.s) snapWave();
     const you = fromSample ? D.voices[sampleV] : null;
     progress(3.5);
-    glide(() => working(`Kyutai’s Pocket TTS is writing a new sentence in ${you ? `${you}’s` : "your"} voice. Not sample by sample: like Mimi, it works in moments, one compact frame after another, and a decoder built like Mimi’s turns them into sound. Then Mimi writes that sound down as its own numbers, so you can slide the layers again.`, figClone(true)));
+    glide(() => working(`Pocket TTS is writing a new sentence in ${you ? `${you}’s` : "your"} voice. Not sample by sample: like Mimi, it works in moments, one compact frame after another, and a decoder built like Mimi’s turns them into sound. Then Mimi writes that sound down as its own numbers, so you can slide the layers again.`, figClone(true)));
     into("work");
     S.n = 32; S.nShow = 32; $("n").value = 32;
     if (fromSample) {
@@ -583,7 +587,8 @@
     if (n >= 1) $("live").hidden = true;                          // the recording's own wave: gone once Mimi's is there
     const same = n === step && guideBox; step = n;
     if (n === 6) setTimeout(showCard, 50);
-    if (!same && n === 2) setTimeout(() => { const r = $("rowA").getBoundingClientRect();   // the copy sweeps out here: the waves in view, not the card
+    if (!same && n >= 1 && n <= 4 && PHONE()) phoneTop();
+    else if (!same && n === 2) setTimeout(() => { const r = $("rowA").getBoundingClientRect();   // the copy sweeps out here: the waves in view, not the card
       if (r.top < 60 || r.bottom > innerHeight) scrollBy({ top: r.top - 70, behavior: "smooth" }); }, 420);
     else if (!same && n === 1) setTimeout(() => { const o = $("orig").getBoundingClientRect(), c = $("say1").getBoundingClientRect();
       // the black wave's top in view first; then as much of the card as fits
@@ -612,7 +617,7 @@
         [["▶\uFE0E Original", () => play(0, null, true)], ["▶\uFE0E Mimi’s copy", () => play(0), true], ["⇅ Lay them on top", () => compare()]], figCompare());
       if (n === 3) tell("say1", slideText(S.n),
         [["⇅ Lay on top of the original", () => compare()], more ? [fromSample ? `${you} says something new →` : "Your clone →", goClone, true] : ["Finish →", () => guide(6), true]], figStack(S.n));
-      if (n === 4) tell("say1", `${fromSample ? `${you} again – a new sentence,` : "Your voice, saying something you never said –"} generated by Kyutai’s Pocket TTS, frame by frame, in a codec built like Mimi – then written down by Mimi as numbers again. Slide the layers here too.`,
+      if (n === 4) tell("say1", `${fromSample ? `${you} again – a new sentence,` : "Your voice, saying something you never said –"} generated by Pocket TTS, frame by frame, in a codec built like Mimi – then written down by Mimi as numbers again. Slide the layers here too.`,
         [["← back", backToYou], ["French and Spanish →", () => guide(5), true]], figStack(S.n));
       if (n === 5) tell("say3", "Mimi’s numbers don’t know which language they carry: Mimi writes French down as easily as English. So the same voice can speak French and Spanish – only Pocket TTS needs a model for each language.",
         [["← back", () => guide(4)], ["Finish →", () => guide(6), true]], figLang());
@@ -624,10 +629,9 @@
   function slideText(n) {
     const v = fromSample ? "the voice" : "your voice", per = n * 12.5, kb = n * 137.5 / 1000, x = Math.round(384 / kb);
     const cost = `<b>${n} layer${n > 1 ? "s" : ""}</b> – ${per.toLocaleString("en")} numbers a second, ${kb < 1 ? kb.toFixed(2) : kb.toFixed(1)} kbit/s: ${x.toLocaleString("en")}× less data than plain audio.`;
-    if (n < 1) return "<b>0 layers</b> – no numbers, nothing left to hear.";
     if (n === 1) return `${cost} Only the caption is left: the words, but not ${v} – so the wave turns black, with no colour of a voice.`;
     if (n <= 4) return `${cost} ${v[0].toUpperCase() + v.slice(1)} starts to come back – rough, but there. Watch the colours shift: each new layer tells Mimi more about how it sounds.`;
-    if (n <= 12) return `${cost} Around here most people recognise themselves. Moshi, Kyutai’s talking model, speaks with 8.`;
+    if (n <= 12) return `${cost} Around here most people recognise themselves. Moshi, the talking model built on Mimi, speaks with 8.`;
     if (n < 32) return `${cost} Each layer now adds less – fine detail you barely hear.`;
     return `${cost} Mimi’s full copy – and still a fraction of the audio.`;
   }
@@ -901,7 +905,7 @@
   }
   function stopOrig() { if (origPlay) { try { origPlay.src.stop(); } catch {} origPlay = null; drawOrig(); } }
   function playOrig() {
-    if (origPlay) return stopOrig(); stopAll(); const c = audio(); c.resume(); if (!origBuf) return;
+    if (origPlay && ctx && ctx.state === "running") return stopOrig(); stopOrig(); stopAll(); const c = audio(); c.resume(); if (!origBuf) return;
     const src = c.createBufferSource(); src.buffer = origBuf; out(c, src, 32); src.start(); const me = { src, t0: c.currentTime }; origPlay = me;
     (function run() { if (origPlay !== me) return; drawOrig(c.currentTime - me.t0); requestAnimationFrame(run); })();
     src.onended = () => { if (origPlay === me) { origPlay = null; drawOrig(); } };
@@ -928,7 +932,7 @@
     sel.innerHTML = (mine ? `<option value="clone">Your clone</option>` : "") + NAMES.map((n, i) => `<option value="${i}">${n}</option>`).join("");
     sel.value = mine ? "clone" : fromSample ? String(sampleV) : [...sel.options].some((o) => o.value === cur) ? cur : "0";
     $("saytip").textContent = mine ? "Pocket TTS learned your voice from your recording above, and reads with it. Only clone your own voice."
-      : "Record yourself above to hear your own voice here. Until then: Kyutai's Pocket TTS voices.";
+      : "Record yourself above to hear your own voice here. Until then: Pocket TTS voices.";
   }
   // the clone is made once per sentence; the server then decodes it from any number of Mimi's layers
   const cloneIds = new Map();

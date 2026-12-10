@@ -128,7 +128,7 @@
   .ghost { display: none; position: absolute; top: 2px; width: 30px; height: 30px; margin-left: -15px; border-radius: 50%; pointer-events: none;
     border: 2px solid #e5483d; background: rgba(229,72,61,.12); z-index: 1; }
   body[data-step="2"]:not(.touched) .ghost { display: block; animation: ghost 2.6s cubic-bezier(.45,0,.3,1) .6s 3 both; }
-  @keyframes ghost { 0% { left: calc(100% - 15px); opacity: 0; } 12% { opacity: 1; } 50% { left: calc(8/32*(100% - 30px) + 15px); } 88% { opacity: 1; } 100% { left: calc(100% - 15px); opacity: 0; } }
+  @keyframes ghost { 0% { left: calc(100% - 15px); opacity: 0; } 12% { opacity: 1; } 50% { left: calc(7/31*(100% - 30px) + 15px); } 88% { opacity: 1; } 100% { left: calc(100% - 15px); opacity: 0; } }
   body.busy[data-step="0"] #recbox, body.busy[data-step="0"] #text { display: none; }
   body.busy #say1 { display: none; }
   body:not(.all) #rowA .head select { display: none; }
@@ -159,6 +159,27 @@
   #start { view-transition-name: start; } #rowA { view-transition-name: wave; } #orig { view-transition-name: orig; } #fader { view-transition-name: fader; }
   #say1 { view-transition-name: say1; } #work { view-transition-name: work; } #head { view-transition-name: head; } #recbox { view-transition-name: recbox; } #text { view-transition-name: prompt; }
   ::view-transition-group(*) { animation-duration: .5s; animation-timing-function: cubic-bezier(.3,.7,.2,1); }
+  /* phone: each step on one screen – the waves and the slider stay pinned at the top, the explanation scrolls under them */
+  @media (max-width: 700px) {
+    body.go:not(.all) main { padding: 12px 12px 48px; }
+    body.go:not(.all) h1 { font-size: 15px; }
+    body.go:not(.all) #head { gap: 2px 12px; }
+    body.go:not(.all) #start.panel { border: 0; padding: 0; width: 100%; margin-top: 8px; }
+    body.go:not(.all) #text { font-size: 19px; margin: 0; }
+    body.go:not(.all) .recbox { margin: 2px 0 0; }
+    body:not(.all) #stage { position: sticky; top: 4px; z-index: 5; background: #fff; padding-bottom: 2px; }
+    body:not(.all) canvas.paint, body:not(.all) #live { height: 190px; }
+    body:not(.all) #orig, body:not(.all) .canvasrow { margin-top: 6px; }
+    body:not(.all) .fader { margin-top: 2px; } body:not(.all) .fader > .mono { font-size: 11px; }
+    body:not(.all) .fader input { margin: 10px 0 6px; }
+    body:not(.all)[data-step="1"] #say1 .fig, body:not(.all)[data-step="2"] #say1 .fig, body:not(.all)[data-step="3"] #say1 .fig, body:not(.all)[data-step="4"] #say1 .fig { display: none; }
+    body:not(.all) .guide { margin-top: 12px; padding: 14px 16px; }
+    body:not(.all) .guide p { font-size: 16.5px; line-height: 1.42; }
+    body:not(.all) .guide .bar { margin-top: 12px; }
+    body:not(.all) .guide .pill { font-size: 15px; padding: 9px 16px; }
+    body:not(.all) .guide.work .fig { max-width: 230px; }
+    #end .bar .pill { font-size: 15px; padding: 10px 16px; }
+  }
   .prog i { grid-area: 1 / 1; height: 6px; border-radius: 3px; background: #e5483d; width: 0; }
 </style>
 </head>
@@ -167,8 +188,8 @@
 <main>
   <header id="head"><div class="kicker">mimi · kyutai · part 1 of 2 · <a href="../">part 2: the full article</a><span class="steplink"> · <a href="./">try it step by step</a></span></div>
   <h1>Mimi – How few numbers make your voice?</h1><span id="stepname" class="mono"></span></header>
-  <p class="lede">Say a sentence you like, somewhere quiet (background noise makes your voice hard for Mimi to pick out). Mimi, the codec inside Kyutai’s speech models, writes your voice down as
-    numbers – then find out how few of them it takes until you recognise your own voice again.</p>
+  <p class="lede">Mimi is a codec: it turns sound into numbers and back into sound – like MP3, but learned by a neural network,
+    and far more compact. Say a sentence somewhere quiet, let Mimi write your voice down as numbers – then find out how few of them still sound like you.</p>
 
   <section class="wide panel" id="start">
     <div id="text" class="sub">Loading…</div>
@@ -182,12 +203,14 @@
       <canvas id="live" hidden></canvas>
       <div class="prog" id="prog" hidden><i></i><span class="mono small"></span></div>
     </div>
+    <div id="stage">
     <canvas id="orig" class="paint later" data-show="1"></canvas>
     <div class="canvasrow later" id="rowA" data-show="2"></div>
 
     <div class="fader later" id="fader" data-show="2">
       <span class="mono">layers</span>
-      <div class="track"><span class="ghost" aria-hidden="true"></span><input type="range" id="n" min="0" max="32" value="32"><div class="ticks"><span class="t-narrow-hide" style="left:calc(0/32*(100% - 30px) + 15px)">0</span><span style="left:calc(1/32*(100% - 30px) + 15px)">1</span><span class="t-narrow-hide" style="left:calc(2/32*(100% - 30px) + 15px)">2</span><span style="left:calc(8/32*(100% - 30px) + 15px)">8</span><span style="left:calc(16/32*(100% - 30px) + 15px)">16</span><span style="left:calc(32/32*(100% - 30px) + 15px)">32</span></div></div>
+      <div class="track"><span class="ghost" aria-hidden="true"></span><input type="range" id="n" min="1" max="32" value="32"><div class="ticks"><span style="left:calc(0/31*(100% - 30px) + 15px)">1</span><span class="t-narrow-hide" style="left:calc(1/31*(100% - 30px) + 15px)">2</span><span style="left:calc(7/31*(100% - 30px) + 15px)">8</span><span style="left:calc(15/31*(100% - 30px) + 15px)">16</span><span style="left:calc(31/31*(100% - 30px) + 15px)">32</span></div></div>
+    </div>
     </div>
     <div class="guide" id="say1" hidden></div>
     <div class="guide work" id="work" hidden><div class="fig"></div><div class="gt"><p></p><div class="prog" id="wprog"><i></i><span class="mono small"></span></div></div></div>
@@ -207,7 +230,7 @@
 
   <section class="wide panel later" id="say" data-show="5">
     <h2 style="margin-top:0" id="sayh" class="artonly">Your voice, saying something you never said</h2>
-    <p class="gist artonly" style="margin-top:0" id="saygist">The other way round: Kyutai’s Pocket TTS generates a new sentence in <span class="whose">your</span> voice, frame by frame, in a codec built like Mimi.</p>
+    <p class="gist artonly" style="margin-top:0" id="saygist">The other way round: Pocket TTS generates a new sentence in <span class="whose">your</span> voice, frame by frame, in a codec built like Mimi.</p>
     <div class="bar" id="saybar"><span class="mono">voice</span><select id="sayv" class="sayv"></select><span id="saytip" class="mono fine" style="flex-basis:auto;flex:1 1 16em"></span></div>
     <div class="fader" id="sayfader"><span class="mono">layers</span>
       <div><input type="range" id="sayn" min="1" max="32" value="32"><div class="ticks"><span style="left:calc(0/31*(100% - 30px) + 15px)">1</span><span class="t-narrow-hide" style="left:calc(1/31*(100% - 30px) + 15px)">2</span><span style="left:calc(7/31*(100% - 30px) + 15px)">8</span><span style="left:calc(15/31*(100% - 30px) + 15px)">16</span><span style="left:calc(31/31*(100% - 30px) + 15px)">32</span></div></div></div>
@@ -228,6 +251,6 @@
   </section>
 
 </main>
-<script src="paint.js?v=2026-12-10m"></script>
+<script src="paint.js?v=2026-12-10p"></script>
 </body>
 </html>
