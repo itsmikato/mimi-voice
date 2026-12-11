@@ -17,12 +17,9 @@ for (const phone of [false, true]) {
   check(await cue(page) && await playTop(page).isVisible(), `${label}: step 2 shows the play button above the waves with the red cue`);
   check(await page.evaluate(() => window.__starts.length) === 0, `${label}: nothing plays by itself`);
   check(await page.locator(".guide:not([hidden]) .pill", { hasText: "Mimi’s copy" }).count() === 0, `${label}: no copy button in the card`);
-  // the card's Original button plays the original, without the green copy state; the play button switches to the copy
-  const orig = page.locator(".guide:not([hidden]) .pill", { hasText: "Original" });
-  await orig.click(); await page.waitForTimeout(1500);
-  check(!(await page.evaluate(() => document.querySelector("#rowA .head").classList.contains("on"))) && (await orig.textContent()).startsWith("■"), `${label}: the original plays without the green copy state`);
+  check(await page.locator(".guide:not([hidden]) .pill", { hasText: "Original" }).count() === 0, `${label}: no Original button in the card`);
   await playTop(page).click(); await page.waitForTimeout(800);
-  check(await page.evaluate(() => document.querySelector("#rowA .head").classList.contains("on") && window.__starts.at(-1).loop) && (await orig.textContent()).startsWith("▶"), `${label}: the play button switches to the copy`);
+  check(await page.evaluate(() => document.querySelector("#rowA .head").classList.contains("on") && window.__starts.at(-1).loop), `${label}: the play button loops the copy, green`);
   await playTop(page).click(); await page.waitForTimeout(300);
   await loopAndSlide(page, label);
   // on to step 3 (letting go of the slider), step 4 (a new sentence), step 5 (French and Spanish), the end card
