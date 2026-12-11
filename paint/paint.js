@@ -419,6 +419,7 @@
     const A = rec(S.s, S.v[0]) || rec(S.s, 0);
     if (A !== base) { base = A; placed.clear(); }                // one row: every recording at its own length
     [A].forEach((r, i) => {
+      if (peeling && i === 0) return;                              // the peel-and-repaint animation owns this canvas
       if (!rows[i].querySelector("canvas").clientWidth) return;   // still hidden: drawn once it shows
       const p = playing[i], cv = rows[i].querySelector("canvas");
       if (p && p.loop) {                                          // looping: the whole wave stays, a red line runs over it
@@ -594,6 +595,86 @@
     document.querySelectorAll(".guide").forEach((g) => g.hidden = g !== w);
     w.classList.remove("fresh"); void w.offsetWidth; w.classList.add("fresh");
   }
+  // step 3 -> 4, "peel and repaint": the outline (what is said) lifts off; each moment becomes a bar of its colour; the
+  // bars gather into one strip sorted by colour – the voice; then the new sentence is painted from that strip, each
+  // moment flying out of the nearest colour and turning into the real wave. Runs on the wave's own canvas.
+  let peeling = false; const LIFT = 2600;                       // phases: lift (LIFT), gather (~2.8 s), hold, repaint (3–4 s)
+  function peel(cv) {
+    const t00 = performance.now(), still = { repaint: (r, ms) => sleep(Math.max(0, READ - (performance.now() - t00))), stop() {} };   // no animation: the card still stays READ
+    const v = view(cv), w = v.w, h = v.h, dpr = v.W / v.w, r0 = rec(S.s, S.v[0]);
+    if (!r0 || !w || matchMedia("(prefers-reduced-motion: reduce)").matches) return still;
+    const old = marksWaves(r0, w, h, S.n).filter((m) => m.k === 1), n0 = Math.min(32, S.nShow);
+    if (!old.length) return still;
+    const { cw, X } = geo(r0, w), B = D.waves.bins, T = r0.frames * B, ri = D.recordings.indexOf(r0), lo = Math.max(1, Math.floor(n0));
+    const mid = h / 2, A = h * 0.44, ease = (x) => x <= 0 ? 0 : x >= 1 ? 1 : x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+    const hue = (r, k, f) => { if (k < 1) return 0; const [p, q] = r.paint[k - 1][f]; return Math.atan2(q / 255 - 0.5, p / 255 - 0.5); };
+    const colOf = (r, n, f) => n - 1 >= 1 ? deep(r, Math.min(31, Math.floor(n) - 1), f) : [10, 10, 10];
+    const amp = (f) => { let m = 0; for (let j = 0; j <= B; j++) m = Math.max(m, WV[D.waves.offsets[ri] + (lo - 1) * T + Math.min(f * B + j, T - 1)] / 255); return Math.pow(m, 0.8); };
+    const bars = []; for (let f = 0; f < r0.frames; f++) { const a = amp(f); if (a > 0.08) bars.push({ f, a, c: colOf(r0, n0, f), hu: hue(r0, Math.floor(n0) - 1, f) }); }
+    bars.slice().sort((p, q) => p.hu - q.hu).forEach((b, i) => b.slot = i);
+    const N = bars.length, Wp = Math.min(w * 0.62, N * 12), sw = Wp / N, px = (i) => (w - Wp) / 2 + i * sw, sh = A * 0.42;
+    const sil = document.createElement("canvas"); sil.width = v.W; sil.height = v.H;   // the outline – what is said – in black
+    { const sg = sil.getContext("2d"); sg.scale(dpr, dpr); old.forEach((m) => m.draw(sg)); sg.setTransform(1, 0, 0, 1, 0, 0);
+      sg.globalCompositeOperation = "source-in"; sg.fillStyle = "#0a0a0a"; sg.fillRect(0, 0, v.W, v.H); }
+    const g = cv.getContext("2d"), t0 = performance.now(); let raf = 0, next = null, tn = 0, label = "";
+    peeling = true;
+    const frame = () => {
+      const t = performance.now() - t0;
+      g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = "#fff"; g.fillRect(0, 0, v.W, v.H); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const e1 = ease(t / LIFT), e2 = (f, i) => ease((t - LIFT - 600 * (i / N)) / 2200);
+      const e0 = ease(t / 900);                                     // the wave turns into its colours...
+      let used = 0;
+      if (next) used = Math.min(N, Math.floor(ease((t - tn) / next.dur) * N * 1.05));
+      bars.forEach((b, i) => {
+        if (next && b.slot < used) return;                         // taken by the new sentence
+        const k = e2(b.f, i), shimmer = next ? 1 : 1 + 0.06 * Math.sin(t / 260 + b.slot * 0.5);
+        const x = X(b.f) - cw / 2 + (px(b.slot) - (X(b.f) - cw / 2)) * k, bw = cw + (sw - cw) * k;
+        const bh = (b.a * A + (sh - b.a * A) * Math.max(e1, k)) * shimmer;
+        g.globalAlpha = e0; g.fillStyle = rgbs(b.c); g.fillRect(x, mid - bh, bw + 0.5, 2 * bh); g.globalAlpha = 1;
+      });
+      if (e0 < 1) { g.globalAlpha = 1 - e0; old.forEach((m) => m.draw(g)); g.globalAlpha = 1; }
+      if (t < LIFT) {                                                // ...while its outline, what is said, lifts off in black
+        const k = ease(t / LIFT); g.save(); g.setTransform(1, 0, 0, 1, 0, -k * v.H * 0.4); g.globalAlpha = 0.85 * Math.sin(Math.PI * Math.min(1, t / LIFT));
+        g.drawImage(sil, 0, 0); g.restore(); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      if (next) {                                                  // the new sentence, moment by moment, out of the strip
+        const { list, cw2, X2, src } = next;
+        list.forEach((m, j) => {
+          const tj = tn + (j / list.length) * next.dur, k = ease((t - tj) / 420);
+          if (k <= 0) return;
+          if (k >= 1) return m.draw(g);
+          const s0 = src[j], x = px(s0) + (X2(j) - cw2 / 2 - px(s0)) * k, bw = sw + (cw2 - sw) * k, bh = sh + (next.amp[j] * A - sh) * k;
+          g.fillStyle = rgbs(next.col[j]); g.fillRect(x, mid - bh, bw + 0.5, 2 * bh);
+        });
+      }
+      label = w < 520 ? (next ? "3 · a new sentence, same colours" : t < LIFT ? "1 · the words lift off" : "2 · what stays: the voice’s colours")
+        : next ? "3 · Pocket TTS paints a new sentence with the same colours" : t < LIFT ? "1 · What is said lifts off: the shape of the words"
+        : "2 · What stays is the voice: its colours, gathered in one strip";
+      g.font = `${Math.min(15, 10 + w / 160)}px Mono, monospace`; const lw = g.measureText(label).width;
+      g.fillStyle = "rgba(255,255,255,.9)"; g.fillRect(10, 4, lw + 12, 22); g.fillStyle = "#0a0a0a"; g.fillText(label, 16, 20);
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+    const stop = () => { cancelAnimationFrame(raf); peeling = false; views.forEach((x) => x.key = null); };
+    return {
+      stop,
+      // the new recording r: once at least `minMs` have passed since the start, paint it out of the strip
+      async repaint(r, minMs) {
+        const wait = Math.max(3000, minMs) - (performance.now() - t0); if (wait > 0) await new Promise((ok) => setTimeout(ok, wait));
+        base = r; placed.clear();                                  // the new sentence's own place, as render() would set
+        const list = marksWaves(r, w, h, S.n).filter((m) => m.k === 1); if (!list.length) return stop();
+        const { cw: cw2, X: X2 } = geo(r, w), T2 = r.frames * B, r2 = D.recordings.indexOf(r);
+        const am = (f) => { let m = 0; for (let j = 0; j <= B; j++) m = Math.max(m, WV[D.waves.offsets[r2] + 31 * T2 + Math.min(f * B + j, T2 - 1)] / 255); return Math.pow(m, 0.8); };
+        const col = list.map((_, f) => colOf(r, S.n, f)), hu = list.map((_, f) => hue(r, Math.min(31, S.n - 1), f));
+        const byHue = bars.slice().sort((p, q) => p.hu - q.hu).map((b) => b.hu);
+        const src = hu.map((x) => { let best = 0; byHue.forEach((y, i) => { if (Math.abs(y - x) < Math.abs(byHue[best] - x)) best = i; }); return best; });
+        const dur = Math.min(4000, Math.max(3000, list.length * 70));
+        next = { list, cw2, X2, src, col, amp: list.map((_, f) => am(f)), dur }; tn = performance.now() - t0;
+        await new Promise((ok) => setTimeout(ok, dur + 1500));     // a moment on the finished wave
+        stop();
+      },
+    };
+  }
   // step 4: the same stage, now with a sentence you never said – your clone (or the sample voice) – and the same slider
   async function goClone() {
     stopAll(); stopSay(); if (S.v[0] === orig.v && S.s === orig.s) snapWave();
@@ -601,11 +682,12 @@
     progress(3.5);
     glide(() => working(`Pocket TTS is writing a new sentence in ${you ? `${you}’s` : "your"} voice. Not sample by sample: like Mimi, it works in moments, one compact frame after another, and a decoder built like Mimi’s turns them into sound. Then Mimi writes that sound down as its own numbers, so you can slide the layers again.`, figClone(true)));
     into("work");
+    const morph = peel(rows[0].querySelector("canvas"));
     S.n = 32; S.nShow = 32; $("n").value = 32;
     if (fromSample) {
-      wprog.start(READ / 1000, "Pocket TTS is writing", true);
-      await waves(); await new Promise((ok) => setTimeout(ok, READ + 100));
-      S.s = EN; S.v = [sampleV];
+      wprog.start(13, "Pocket TTS is writing", true);              // as long as the peel-and-repaint animation
+      await waves(); S.s = EN; S.v = [sampleV];
+      await morph.repaint(rec(S.s, S.v[0]), 8000);
     } else {
       wprog.start(14, "Pocket TTS is writing your clone"); const tw = performance.now();
       try {
@@ -613,8 +695,9 @@
         await new Promise((ok) => setTimeout(ok, Math.max(0, READ - (performance.now() - tw))));
         if (!res.ok) throw new Error(res.status);
         const o = await res.json(); addYou(o, CLONE); S.s = EN; S.v = [CLONE];
+        await morph.repaint(rec(S.s, S.v[0]), 8000);
       } catch (e) {
-        wprog.stop(); document.body.classList.remove("busy"); $("work").querySelector("p").textContent = "The clone did not come back from the server – try again in a moment.";
+        morph.stop(); wprog.stop(); document.body.classList.remove("busy"); $("work").querySelector("p").textContent = "The clone did not come back from the server – try again in a moment.";
         setTimeout(() => guide(3), 2500); return;
       }
     }
@@ -1117,7 +1200,12 @@
     if (at >= 0) { g.fillStyle = "#0a0a0a"; g.fillRect(Math.min(w - 2, at / b.duration * w) - 1, 0, 2, h); }
   }
   async function sayWaves() {                                    // on entering step 5: both waves, one after the other
-    for (const k of Object.keys(LANGS)) { try { const b = await sayBuf(k); sayRows[k].rec = await langRec(k); sayWave(sayRows[k], b); } catch {} }
+    for (const k of Object.keys(LANGS)) {
+      const row = sayRows[k], st = row.querySelector(".st"), wait = $("sayv").value === "clone" && !row.rec;
+      if (wait && !row.classList.contains("on")) st.textContent = `Pocket TTS is writing ${LANGS[k][0]}…`;   // a clone takes a few seconds
+      try { const b = await sayBuf(k); row.rec = await langRec(k); sayWave(row, b); } catch {}
+      if (wait && !row.classList.contains("on") && /writing/.test(st.textContent)) st.textContent = "";
+    }
   }
   const sayRows = {};
   [[EN, "saylist", D.sentences[EN]], ...Object.entries(LANGS).map(([k, [, t, en]]) => [k, "saylangs", t, en])].forEach(([s, box, t, en]) => {
