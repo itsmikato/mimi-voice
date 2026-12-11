@@ -419,7 +419,7 @@
     const A = rec(S.s, S.v[0]) || rec(S.s, 0);
     if (A !== base) { base = A; placed.clear(); }                // one row: every recording at its own length
     [A].forEach((r, i) => {
-      if (peeling && i === 0) return;                              // the peel-and-repaint animation owns this canvas
+      if (anim.has(rows[i].querySelector("canvas"))) return;       // an animation owns this canvas
       if (!rows[i].querySelector("canvas").clientWidth) return;   // still hidden: drawn once it shows
       const p = playing[i], cv = rows[i].querySelector("canvas");
       if (p && p.loop) {                                          // looping: the whole wave stays, a red line runs over it
@@ -430,6 +430,27 @@
         g.fillStyle = "#0a0a0a"; g.fillRect((X(fi) + (f - fi - 0.5) * cw) * dpr - dpr, 0, 2 * dpr, v.H);
       } else paint(cv, r, S.n, p ? audio().currentTime - p.t0 : Infinity, null);   // played once: paint up to this moment
     });
+    drawStack(A);
+  }
+  // above the slider: one moment's 32 numbers as 32 squares, each at its slider position – layer 1 black (the
+  // caption), then the colour the stack has with that many layers. Squares past the slider are empty: the numbers
+  // Mimi drops. The moment is the one playing, else the loudest.
+  const loudest = new Map();
+  function drawStack(r) {
+    const cv = $("stack"); if (!cv || !cv.clientWidth || !r || !r.paint) return;
+    const dpr = devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+    const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+    if (!loudest.has(r)) { const ri = D.recordings.indexOf(r), B = D.waves.bins, T = r.frames * B; let best = 0, bv = -1;
+      if (WV instanceof Uint8Array && D.waves.offsets[ri] !== undefined) for (let i = 0; i < T; i++) { const x = WV[D.waves.offsets[ri] + 31 * T + i]; if (x > bv) { bv = x; best = Math.floor(i / B); } }
+      if (bv >= 0) loudest.set(r, best); }                         // only once the waves are there
+    const p = playing[0], f = Math.min(r.frames - 1, p && !p.orig ? Math.floor(((audio().currentTime - p.t0) % p.b.duration) / 0.08) : (loudest.get(r) || 0));
+    const step = (w - 30) / 31, sq = Math.min(step * 0.8, h - 2), n = S.nShow;
+    for (let i = 1; i <= 32; i++) {
+      const x = 15 + (i - 1) * step - sq / 2, y = (h - sq) / 2, on = Math.min(1, Math.max(0, n - i + 1));
+      if (on < 1) { g.strokeStyle = "rgba(10,10,10,.22)"; g.lineWidth = 1; g.strokeRect(x + 0.5, y + 0.5, sq - 1, sq - 1); }
+      if (on > 0) { g.globalAlpha = on; g.fillStyle = i === 1 ? "#0a0a0a" : rgbs(deep(r, Math.min(31, i - 1), f)); g.fillRect(x, y, sq, sq); g.globalAlpha = 1; }
+    }
   }
   // ---------- your own voice ----------
   // Recorded here, run through Mimi on a small server (Hugging Face Space; on localhost: space/app.py), and painted
@@ -439,7 +460,7 @@
   let SERVER = LOCAL ? "http://localhost:7860" : HF;
   const YOU = D.voices.length, CLONE = YOU + 1; let closest = null, canClone = false, lastId = null, lastS = 0;
   let fromSample = false, sampleV = null;          // the sample voice instead of a recording
-  let origBuf = null, copyJob = null, origPlay = null, origFresh = false;
+  let origBuf = null, copyJob = null, origPlay = null, origFresh = false, skipSweep = false, takeRun = 0;   // skipSweep: step 1's animation already built the copy
   let orig = { s: 0, v: 0 };                        // the recording the path started from (the clone comes later)
   // the record button shows once the server answers; a sleeping Space takes up to a minute to wake, so keep asking
   // meanwhile the sample voice works without it
@@ -598,13 +619,16 @@
   // step 3 -> 4, "peel and repaint": the outline (what is said) lifts off; each moment becomes a bar of its colour; the
   // bars gather into one strip sorted by colour – the voice; then the new sentence is painted from that strip, each
   // moment flying out of the nearest colour and turning into the real wave. Runs on the wave's own canvas.
-  let peeling = false; const LIFT = 2600;                       // phases: lift (LIFT), gather (~2.8 s), hold, repaint (3–4 s)
-  function peel(cv) {
-    const t00 = performance.now(), still = { repaint: (r, ms) => sleep(Math.max(0, READ - (performance.now() - t00))), stop() {} };   // no animation: the card still stays READ
-    const v = view(cv), w = v.w, h = v.h, dpr = v.W / v.w, r0 = rec(S.s, S.v[0]);
+  const anim = new Set(); const LIFT = 2600;                    // canvases an animation draws on; phases: lift, gather (~2.8 s), hold, repaint (3–4 s)
+  // o.from: the recording whose colours make the strip (default: the one on screen); o.strip: start as the strip (step 5,
+  // no lift); o.labels: [while the strip waits, while painting] (default: the numbered step 3 -> 4 labels)
+  function peel(cv, o = {}) {
+    const t00 = performance.now(), still = o.strip ? { repaint: async () => {}, stop() {} }
+      : { repaint: (r, ms) => sleep(Math.max(0, READ - (performance.now() - t00))), stop() {} };   // no animation: the card still stays READ
+    const v = view(cv), w = v.w, h = v.h, dpr = v.W / v.w, r0 = o.from || rec(S.s, S.v[0]), L0 = o.strip ? 0 : LIFT;
     if (!r0 || !w || matchMedia("(prefers-reduced-motion: reduce)").matches) return still;
-    const old = marksWaves(r0, w, h, S.n).filter((m) => m.k === 1), n0 = Math.min(32, S.nShow);
-    if (!old.length) return still;
+    const old = o.strip ? [] : marksWaves(r0, w, h, S.n).filter((m) => m.k === 1), n0 = Math.min(32, S.nShow);
+    if (!o.strip && !old.length) return still;
     const { cw, X } = geo(r0, w), B = D.waves.bins, T = r0.frames * B, ri = D.recordings.indexOf(r0), lo = Math.max(1, Math.floor(n0));
     const mid = h / 2, A = h * 0.44, ease = (x) => x <= 0 ? 0 : x >= 1 ? 1 : x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
     const hue = (r, k, f) => { if (k < 1) return 0; const [p, q] = r.paint[k - 1][f]; return Math.atan2(q / 255 - 0.5, p / 255 - 0.5); };
@@ -617,12 +641,12 @@
     { const sg = sil.getContext("2d"); sg.scale(dpr, dpr); old.forEach((m) => m.draw(sg)); sg.setTransform(1, 0, 0, 1, 0, 0);
       sg.globalCompositeOperation = "source-in"; sg.fillStyle = "#0a0a0a"; sg.fillRect(0, 0, v.W, v.H); }
     const g = cv.getContext("2d"), t0 = performance.now(); let raf = 0, next = null, tn = 0, label = "";
-    peeling = true;
+    anim.add(cv);
     const frame = () => {
       const t = performance.now() - t0;
       g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = "#fff"; g.fillRect(0, 0, v.W, v.H); g.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const e1 = ease(t / LIFT), e2 = (f, i) => ease((t - LIFT - 600 * (i / N)) / 2200);
-      const e0 = ease(t / 900);                                     // the wave turns into its colours...
+      const e1 = o.strip ? 1 : ease(t / LIFT), e2 = (f, i) => o.strip ? 1 : ease((t - L0 - 600 * (i / N)) / 2200);
+      const e0 = ease(t / (o.strip ? 700 : 900));                                     // the wave turns into its colours...
       let used = 0;
       if (next) used = Math.min(N, Math.floor(ease((t - tn) / next.dur) * N * 1.05));
       bars.forEach((b, i) => {
@@ -633,7 +657,7 @@
         g.globalAlpha = e0; g.fillStyle = rgbs(b.c); g.fillRect(x, mid - bh, bw + 0.5, 2 * bh); g.globalAlpha = 1;
       });
       if (e0 < 1) { g.globalAlpha = 1 - e0; old.forEach((m) => m.draw(g)); g.globalAlpha = 1; }
-      if (t < LIFT) {                                                // ...while its outline, what is said, lifts off in black
+      if (!o.strip && t < LIFT) {                                    // ...while its outline, what is said, lifts off in black
         const k = ease(t / LIFT); g.save(); g.setTransform(1, 0, 0, 1, 0, -k * v.H * 0.4); g.globalAlpha = 0.85 * Math.sin(Math.PI * Math.min(1, t / LIFT));
         g.drawImage(sil, 0, 0); g.restore(); g.setTransform(dpr, 0, 0, dpr, 0, 0);
       }
@@ -647,7 +671,7 @@
           g.fillStyle = rgbs(next.col[j]); g.fillRect(x, mid - bh, bw + 0.5, 2 * bh);
         });
       }
-      label = w < 520 ? (next ? "3 · a new sentence, same colours" : t < LIFT ? "1 · the words lift off" : "2 · what stays: the voice’s colours")
+      label = o.labels ? o.labels[next ? 1 : 0] : w < 520 ? (next ? "3 · a new sentence, same colours" : t < LIFT ? "1 · the words lift off" : "2 · what stays: the voice’s colours")
         : next ? "3 · Pocket TTS paints a new sentence with the same colours" : t < LIFT ? "1 · What is said lifts off: the shape of the words"
         : "2 · What stays is the voice: its colours, gathered in one strip";
       g.font = `${Math.min(15, 10 + w / 160)}px Mono, monospace`; const lw = g.measureText(label).width;
@@ -655,13 +679,13 @@
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
-    const stop = () => { cancelAnimationFrame(raf); peeling = false; views.forEach((x) => x.key = null); };
+    const stop = () => { cancelAnimationFrame(raf); anim.delete(cv); views.forEach((x) => x.key = null); };
     return {
       stop,
       // the new recording r: once at least `minMs` have passed since the start, paint it out of the strip
       async repaint(r, minMs) {
-        const wait = Math.max(3000, minMs) - (performance.now() - t0); if (wait > 0) await new Promise((ok) => setTimeout(ok, wait));
-        base = r; placed.clear();                                  // the new sentence's own place, as render() would set
+        const wait = Math.max(o.strip ? 0 : 3000, minMs) - (performance.now() - t0); if (wait > 0) await new Promise((ok) => setTimeout(ok, wait));
+        if (!r.own) { base = r; placed.clear(); }                  // the new sentence's own place, as render() would set
         const list = marksWaves(r, w, h, S.n).filter((m) => m.k === 1); if (!list.length) return stop();
         const { cw: cw2, X: X2 } = geo(r, w), T2 = r.frames * B, r2 = D.recordings.indexOf(r);
         const am = (f) => { let m = 0; for (let j = 0; j <= B; j++) m = Math.max(m, WV[D.waves.offsets[r2] + 31 * T2 + Math.min(f * B + j, T2 - 1)] / 255); return Math.pow(m, 0.8); };
@@ -740,7 +764,7 @@
     const you = fromSample ? D.voices[sampleV] : "you", yours = fromSample ? `${D.voices[sampleV]}’s` : "your";
     if (n >= 4 && step >= 1 && step <= 3 && S.v[0] === orig.v && S.s === orig.s) snapWave();   // leaving your voice: keep its full-colour wave for the card
     if (n >= 5 || n < 2) stopAll();                                   // the loop belongs to steps 2–4
-    if (n === 5) { $("sayn").value = S.n; setTimeout(sayWaves, 500); }                          // French and Spanish: as many layers as you chose
+    if (n === 5) { $("sayn").value = S.n; const from = step === 4 ? rec(S.s, S.v[0]) : null; setTimeout(() => sayWaves(from), 450); }                          // French and Spanish: as many layers as you chose
     progress(n);
     if (n >= 1) $("live").hidden = true;                          // the recording's own wave: gone once Mimi's is there
     const same = n === step && guideBox; step = n;
@@ -756,7 +780,7 @@
     else if (!same && n >= 1 && n <= 3) into("say1");
     if (n === 1) setTimeout(() => { drawOrig(); if (origFresh) { origFresh = false; playOrig(); } }, 450);   // first the original, as the microphone heard it
     if (n !== 1) stopOrig();
-    if (!same && n === 2) compare("extract");
+    if (!same && n === 2) { compare(skipSweep ? "show" : "extract"); skipSweep = false; }   // after step 1's rebuild: no second sweep
     else if (n === 3 && !cmp.on) compare("show");
     if (n !== 2 && n !== 3) uncompare();
     if (!same && n === 4) into("say1");
@@ -809,9 +833,12 @@
     await document.fonts.ready;
     const W = 1200, H = 630, c = document.createElement("canvas"); c.width = W; c.height = H; const g = c.getContext("2d");
     g.fillStyle = "#fffdf8"; g.fillRect(0, 0, W, H);
-    const r = rec(orig.s, orig.v), F = r ? r.frames : 0, fmt = (x) => x.toLocaleString("en"), name = fromSample ? D.voices[sampleV] : null;
+    const r = rec(orig.s, orig.v), F = r ? r.frames : 0, fmt = (x) => x.toLocaleString("en"), me = $("cname").value.trim().slice(0, 24);
+    const name = fromSample ? D.voices[sampleV] : me || null;   // your own voice: your name, if you typed one
     g.fillStyle = "#0a0a0a"; g.font = '600 50px "Inter", sans-serif';
-    g.fillText(name ? `${name}’s voice, as Mimi writes it` : "My voice, as Mimi writes it", 56, 96);
+    const title = name ? `${name}’s voice, as Mimi writes it` : "My voice, as Mimi writes it";
+    while (g.measureText(title).width > W - 112 && parseInt(g.font.slice(4)) > 30) g.font = `600 ${parseInt(g.font.slice(4)) - 2}px "Inter", sans-serif`;
+    g.fillText(title, 56, 96);
     const ww = W - 112, wh = Math.min(330, ww * waveSnap.height / waveSnap.width);
     g.save(); g.beginPath(); g.roundRect(56, 128, ww, wh, 8); g.clip(); g.drawImage(waveSnap, 56, 128, ww, wh); g.restore();
     g.font = 'italic 34px "Garamond", serif';
@@ -819,11 +846,13 @@
     g.font = '28px "Garamond", serif'; g.globalAlpha = 0.75;
     g.fillText(F ? `Plain audio needs ${fmt(F * 1920)} – and it still sounds like ${name ? name : "me"}.` : "", 56, 128 + wh + 96);
     g.globalAlpha = 0.6; g.font = '20px "Mono", monospace';
-    g.fillText("itsmikato.github.io/mimi-desk/paint  ·  Mimi by Kyutai", 56, H - 34);
+    g.fillText("itsmikato.github.io/mimi-desk/paint  ·  Mimi by Kyutai" + (fromSample && me ? `  ·  shared by ${me}` : ""), 56, H - 34);
     cardCanvas = c; $("cardimg").onload = () => requestAnimationFrame(fit); $("cardimg").src = c.toDataURL("image/png"); box.hidden = false;
   }
+  let cardT = 0; $("cname").oninput = () => { clearTimeout(cardT); cardT = setTimeout(showCard, 150); };   // the card follows the name
   $("share").onclick = () => cardCanvas && cardCanvas.toBlob(async (blob) => {
-    const file = new File([blob], fromSample ? "mimi-voice.png" : "my-voice-by-mimi.png", { type: "image/png" });
+    const slug = $("cname").value.trim().toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    const file = new File([blob], fromSample ? "mimi-voice.png" : slug ? `${slug}-voice-by-mimi.png` : "my-voice-by-mimi.png", { type: "image/png" });
     if (navigator.canShare && navigator.canShare({ files: [file] }) && matchMedia("(pointer: coarse)").matches) {
       try { await navigator.share({ files: [file], title: "My voice, as Mimi writes it", url: "https://itsmikato.github.io/mimi-desk/paint/" }); return; } catch {}
     }
@@ -1008,7 +1037,7 @@
   }
   // back to the start: no old recording, copy or card on screen (a failed take, or a new take after one)
   function toStart(button = true) {
-    stopAll(); stopOrig(); origBuf = null; copyJob = null; origFresh = false; shown = 0;
+    stopAll(); stopOrig(); origBuf = null; copyJob = null; origFresh = false; shown = 0; takeRun++;   // a copy still being made is dropped
     if (S.v[0] === YOU || S.v[0] === CLONE) S.v = [0];          // the sentence to read, not the old take's heading
     if (!showAll) document.querySelectorAll("[data-show]").forEach((el) => { if (+el.dataset.show >= 1) el.classList.add("later"); });
     document.querySelectorAll(".guide").forEach((g) => g.hidden = true);
@@ -1045,20 +1074,25 @@
     progress(1.5);
     glide(() => working(`Mimi is listening${you ? ` to ${you}` : ""}. It cuts the recording into moments of 80 ms – 12.5 a second – and writes each one down as a stack of up to 32 numbers. From those numbers alone, it then rebuilds the sound: its copy.`, figWrite(true)));
     into("work");
-    let scanning = true; const ts = performance.now();
-    (function scan() { if (!scanning) return; drawOrig(-1, Math.min(0.97, (performance.now() - ts) / READ)); requestAnimationFrame(scan); })();
-    if (fromSample) { wprog.start(READ / 1000, "Mimi is writing it down", true); await sleep(READ); }
+    const run = ++takeRun, live = () => run === takeRun;
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches, cut = { r: fromSample ? rec(S.s, S.v[0]) : null, t3: Infinity, on: !still };
+    (function frame() { if (!cut.on || !live()) return; drawCut(performance.now() - t0, cut); requestAnimationFrame(frame); })();
+    let o = null;
+    if (fromSample) wprog.start(11.5, "Mimi is writing it down", true);
     else {
-      wprog.start(10, "Mimi is writing you down");
-      let o; try { o = await copyJob.p; } catch (e) {
-        scanning = false; wprog.stop(); document.body.classList.remove("busy"); takeFailed(e); return; }
-      await sleep(Math.max(0, READ - (performance.now() - t0)));
-      applyCopy(o);
+      wprog.start(11.5, "Mimi is writing you down");
+      try { o = await copyJob.p; } catch (e) {
+        cut.on = false; if (!live()) return; wprog.stop(); document.body.classList.remove("busy"); takeFailed(e); return; }
+      if (!live()) return;
+      cut.r = o;                                               // the stacks take their colours now
     }
-    scanning = false; drawOrig(-1, 1); wprog.done(); await sleep(350); copy();
+    cut.t3 = Math.max(CUT.rebuild, performance.now() - t0 + 300); // the rebuild starts once the numbers are known
+    await sleep(Math.max(0, (still ? READ : cut.t3 + CUT.tail) - (performance.now() - t0)));
+    cut.on = false; if (!live()) return;                       // a new take started meanwhile
+    if (o) applyCopy(o); wprog.done(); await sleep(350); skipSweep = !still; copy();
   }
   // the recording as the microphone heard it: black, trimmed like the server trims it, with a red line while it plays
-  function drawOrig(at = -1, scan = 0) {
+  function drawOrig(at = -1) {
     const cv = $("orig"); if (!origBuf || !cv.clientWidth) return;
     const dpr = devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight; cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
     const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.fillStyle = "#fff"; g.fillRect(0, 0, w, h);
@@ -1069,14 +1103,70 @@
     for (let c = 0; c < cols; c++) { let m = 0; for (let j = Math.floor(a + c * per), e = Math.floor(a + (c + 1) * per); j < e; j++) m = Math.max(m, Math.abs(x[j])); up.push(Math.pow(m / mx, 0.8) * A); }
     g.beginPath(); up.forEach((v, c) => c ? g.lineTo(L + c, mid - v) : g.moveTo(L, mid - v)); for (let c = cols - 1; c >= 0; c--) g.lineTo(L + c, mid + up[c]);
     g.closePath(); g.fillStyle = "#0a0a0a"; g.fill();
-    if (scan > 0) {                                            // Mimi reading it: colour sweeps over the black, moment by moment
-      const seg = origBuf.sampleRate * 0.08 / per, sx = L + scan * cols;
-      g.save(); g.clip();
-      for (let k = 0, x0 = L; x0 < sx; k++, x0 += seg) { g.fillStyle = PAL[(k * 5 + (k >> 2)) % PAL.length]; g.fillRect(x0, 0, Math.min(seg, sx - x0) + 0.5, h); }
-      g.restore();
-      if (scan < 1) { g.fillStyle = "#e5483d"; g.fillRect(sx - 1, 6, 2, h - 12); }
-    }
     if (at >= 0) { const px = L + Math.min(1, Math.max(0, (at * origBuf.sampleRate - a) / (b - a))) * cols; g.fillStyle = "#e5483d"; g.fillRect(px - 1, 6, 2, h - 12); }
+  }
+  // step 1 -> 2, while Mimi works: 1 · the black wave is cut into its 80 ms moments; 2 · each moment becomes a stack
+  // of 32 numbers (grey until the server has them, then their colours); 3 · from the stacks alone the copy is rebuilt
+  // below the original, which comes back above it – the layout step 2 opens with. Each phase stays ~3 s to be read.
+  const CUT = { cut: 2800, rebuild: 6800, tail: 4800 };   // phase starts (ms); tail: rebuild + a moment on it
+  let cutEnv = null;
+  function drawCut(t, cut) {
+    const cv = $("orig"); if (!origBuf || !cv.clientWidth) return;
+    const dpr = devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+    if (!cutEnv || cutEnv.buf !== origBuf || cutEnv.w !== w) {
+      const x = origBuf.getChannelData(0); let mx = 1e-9; for (let i = 0; i < x.length; i += 3) mx = Math.max(mx, Math.abs(x[i]));
+      let a = 0, b = x.length - 1; while (a < b && Math.abs(x[a]) < 0.011 * mx / 0.9) a++; while (b > a && Math.abs(x[b]) < 0.011 * mx / 0.9) b--;
+      const pad = Math.round(origBuf.sampleRate * 0.05); a = Math.max(0, a - pad); b = Math.min(x.length, b + pad);
+      const L = 16, cols = Math.max(1, Math.round(w - 2 * L)), per = (b - a) / cols, up = [];
+      for (let c = 0; c < cols; c++) { let m = 0; for (let j = Math.floor(a + c * per), e = Math.floor(a + (c + 1) * per); j < e; j++) m = Math.max(m, Math.abs(x[j])); up.push(Math.pow(m / mx, 0.8)); }
+      const seg = origBuf.sampleRate * 0.08 / per, n = Math.max(1, Math.ceil(cols / seg)), top = [];
+      for (let k = 0; k < n; k++) { let m = 0; for (let c = Math.floor(k * seg); c < Math.min(cols, (k + 1) * seg); c++) m = Math.max(m, up[c]); top.push(m); }
+      cutEnv = { buf: origBuf, w, L, cols, up, seg, n, top };
+    }
+    const { L, cols, up, seg, n, top } = cutEnv, r = cut.r, F = r ? r.paint[0].length : 1;
+    const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.fillStyle = "#fff"; g.fillRect(0, 0, w, h);
+    const ease = (x) => x <= 0 ? 0 : x >= 1 ? 1 : x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2, mix = (p, q, k) => p + (q - p) * k;
+    const col = (j, k) => j === 0 ? [10, 10, 10] : r ? deep(r, Math.min(31, j), Math.min(F - 1, k)) : [200, 200, 200];
+    const t3 = cut.t3, g3 = ease((t - t3 - 1900) / 1000), close = ease((t - t3 - 2600) / 900);
+    const room = h - 36, gap = 0.7, sq = Math.max(1.2, Math.min(seg * 0.78, room / 32 - gap)), y0 = 28 + (room - 32 * (sq + gap)) / 2;
+    const midO = mix(h / 2, 28 + (h - 28) * 0.25, g3), AO = mix(h * 0.44, (h - 28) * 0.22, g3);     // the original: centre, later the top half
+    const mid2 = 28 + (h - 28) * 0.75, A2 = (h - 28) * 0.22;                                      // the copy: the bottom half
+    const wave = (c0, c1, mid, A) => { g.beginPath(); g.moveTo(L + c0, mid - up[c0] * A);
+      for (let c = c0 + 1; c < c1; c++) g.lineTo(L + c, mid - up[c] * A); for (let c = c1 - 1; c >= c0; c--) g.lineTo(L + c, mid + up[c] * A); g.closePath(); };
+    let made = 0;
+    for (let k = 0; k < n; k++) {
+      const c0 = Math.floor(k * seg), c1 = Math.min(cols, Math.floor((k + 1) * seg)), sw = c1 - c0; if (sw < 1) continue;
+      const cutK = ease((t - 1600 * k / n) / 700) * (1 - close), gw = Math.min(5, sw * 0.34) * cutK;   // 1 · the cut opens a gap
+      const p2 = ease((t - CUT.cut - 2000 * k / n) / 500), p3 = ease((t - t3 - 1400 * k / n) / 1100);
+      if (p2 > 0) made = k + 1;
+      if (p2 < 1) {                                              // the snippet of sound, until it turns into numbers
+        g.save(); g.beginPath(); g.rect(L + c0 + gw / 2, 0, Math.max(0, sw - gw), h); g.clip();
+        wave(c0, c1, h / 2, h * 0.44); g.globalAlpha = 1 - p2; g.fillStyle = "#0a0a0a"; g.fill(); g.restore(); g.globalAlpha = 1;
+      }
+      if (p2 > 0 && close < 1) {                                // 2 · its 32 numbers; 3 · they fall into place as the copy
+        const xc = L + c0 + sw / 2, bw = Math.max(1, sw - gw), bh = top[k] * A2 * 2, by = mid2 - top[k] * A2, cnt = Math.ceil(Math.min(1, p2 * 1.4) * 32);
+        g.globalAlpha = p2 * (1 - close);
+        for (let j = 0; j < cnt; j++) {
+          const sx = mix(xc - sq / 2, L + c0 + gw / 2, p3), sy = mix(y0 + j * (sq + gap), by + j * bh / 32, p3);
+          const ww = mix(sq, bw, p3), hh = mix(sq, bh / 32 + 0.4, p3), c = col(j, k), f = col(31, k);
+          g.fillStyle = rgbs(c.map((v, i) => mix(v, f[i], p3 * p3))); g.fillRect(sx, sy, ww, hh);
+        }
+        g.globalAlpha = 1;
+      }
+      if (close > 0) { g.save(); g.beginPath(); g.rect(L + c0 - 1, 0, sw + 2, h); g.clip(); wave(c0, c1, mid2, A2);   // the rebuilt wave, joined up
+        g.globalAlpha = close; g.fillStyle = rgbs(col(31, k)); g.fill(); g.restore(); g.globalAlpha = 1; }
+    }
+    if (g3 > 0) { wave(0, cols, midO, AO); g.globalAlpha = g3; g.fillStyle = "#0a0a0a"; g.fill(); g.globalAlpha = 1; }   // the original returns above
+    const narrow = w < 520, ph = t >= t3 ? 3 : t >= CUT.cut ? 2 : 1;
+    const t1 = ph === 1 ? (narrow ? "1 · cut into 80 ms moments" : "1 · Mimi cuts the sound into moments of 80 ms – 12.5 a second")
+      : ph === 2 ? (narrow ? "2 · each moment → 32 numbers" : r ? "2 · Each moment becomes a stack of 32 numbers" : "2 · Each moment becomes a stack of 32 numbers – Mimi is working them out")
+      : (narrow ? "3 · rebuilt from the numbers" : "3 · From the numbers alone, Mimi rebuilds the sound – the copy, below the original");
+    const t2 = ph === 1 ? `${Math.min(n, Math.ceil(n * Math.min(1, t / 1600)))} moments` : `${made} moments · ${(made * 32).toLocaleString("en")} numbers`;
+    g.font = `${Math.min(14, 10 + w / 170)}px Mono, monospace`; const w1 = g.measureText(t1).width, w2 = g.measureText(t2).width;
+    const both = w1 + w2 + 50 < w;                                // the counter only where it fits beside the label
+    g.fillStyle = "rgba(255,255,255,.9)"; g.fillRect(10, 2, w1 + 12, 20); if (both) g.fillRect(w - w2 - 22, 2, w2 + 12, 20);
+    g.fillStyle = "#0a0a0a"; g.fillText(t1, 16, 16); if (both) g.fillText(t2, w - w2 - 16, 16);
   }
   function stopOrig() { if (origPlay) { try { origPlay.src.stop(); } catch {} origPlay = null; drawOrig(); } }
   function playOrig() {
@@ -1178,7 +1268,7 @@
   }
   // step 5: each language's wave, black like the original; while it plays, a black line runs over it
   function sayWave(row, b, at = -1) {
-    const cv = row.querySelector(".sw"); if (!cv || !cv.clientWidth) return;
+    const cv = row.querySelector(".sw"); if (!cv || !cv.clientWidth || anim.has(cv)) return;
     if (row.rec) {                                                // painted: Mimi's colours, with the line while it plays
       paint(cv, row.rec, sayN(), Infinity, null);
       if (at >= 0) { const v = view(cv), { X, cw } = geo(row.rec, v.w), dpr = v.W / v.w, r = row.rec;
@@ -1199,13 +1289,18 @@
     g.fillStyle = "#0a0a0a"; g.fill();
     if (at >= 0) { g.fillStyle = "#0a0a0a"; g.fillRect(Math.min(w - 2, at / b.duration * w) - 1, 0, 2, h); }
   }
-  async function sayWaves() {                                    // on entering step 5: both waves, one after the other
-    for (const k of Object.keys(LANGS)) {
+  // step 5's waves; on entering it (from = step 4's recording), each row starts as that voice's colour strip and its
+  // sentence is painted out of it – the same voice, another language
+  async function sayWaves(from = null) {
+    await Promise.all(Object.keys(LANGS).map(async (k, i) => {
       const row = sayRows[k], st = row.querySelector(".st"), wait = $("sayv").value === "clone" && !row.rec;
+      const m = from ? peel(row.querySelector(".sw"), { from, strip: true, labels: ["the same voice: its colours", `${LANGS[k][0]}: a new language, the same colours`] }) : null;
       if (wait && !row.classList.contains("on")) st.textContent = `Pocket TTS is writing ${LANGS[k][0]}…`;   // a clone takes a few seconds
-      try { const b = await sayBuf(k); row.rec = await langRec(k); sayWave(row, b); } catch {}
+      try { const b = await sayBuf(k); row.rec = await langRec(k);
+        if (m) { if (row.rec) await m.repaint(row.rec, 2600 + i * 1400); else m.stop(); }
+        sayWave(row, b); } catch { if (m) m.stop(); }
       if (wait && !row.classList.contains("on") && /writing/.test(st.textContent)) st.textContent = "";
-    }
+    }));
   }
   const sayRows = {};
   [[EN, "saylist", D.sentences[EN]], ...Object.entries(LANGS).map(([k, [, t, en]]) => [k, "saylangs", t, en])].forEach(([s, box, t, en]) => {

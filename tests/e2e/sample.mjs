@@ -53,6 +53,9 @@ for (const phone of [false, true]) {
   await toStep(page, 6, 10000); await page.waitForTimeout(1500);
   if (!phone) await page.waitForTimeout(600), await fits(page, label, 6);
   check(await page.evaluate(() => !document.getElementById("card").hidden), `${label}: the end card shows`);
+  const before = await page.evaluate(() => document.getElementById("cardimg").src.length);
+  await page.fill("#cname", "Alex Example"); await page.waitForTimeout(700);
+  check(await page.evaluate((b) => document.getElementById("cardimg").src.length !== b, before), `${label}: typing a name redraws the card`);
   check(!(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)), `${label}: no sideways scroll`);
   check(errors.length === 0, `${label}: no script errors${errors.length ? ": " + errors.join(" | ") : ""}`);
   await browser.close();

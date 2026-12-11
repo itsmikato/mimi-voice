@@ -92,6 +92,10 @@
   .sharecard[hidden] { display: none; }
   .sharecard img { display: block; width: 100%; max-width: 720px; border-radius: 10px; box-shadow: 0 1px 2px rgba(60,40,10,.12), 0 12px 30px -14px rgba(60,40,10,.35); }
   .sharecard .pill { margin-top: 14px; font-size: 17px; padding: 12px 22px; }
+  .cardside { display: flex; flex-direction: column; align-items: flex-start; margin-top: 14px; }
+  .cname { font-size: 12px; margin-bottom: 6px; } .cname span { color: var(--soft); }
+  #cname { font: 17px/1.2 "Inter", sans-serif; padding: 10px 14px; border: 1.5px solid #0a0a0a; border-radius: 999px; width: 220px; max-width: 100%; background: #fff; }
+  #cname:focus { outline: 3px solid rgba(229,72,61,.35); outline-offset: 1px; }
   #live { flex-basis: 100%; width: 100%; height: 380px; border-radius: 6px; background: #fff; box-shadow: inset 0 0 0 1px rgba(10,10,10,.1); display: block; }
   #live[hidden] { display: none; }
   /* one card per step: a small figure of what is happening, and one text */
@@ -129,7 +133,11 @@
   body.go:not(.all) #stepname { display: block; }
   /* the slider shows how it moves: a ghost thumb glides down and back until you take it */
   .track { position: relative; }
-  .ghost { display: none; position: absolute; top: 2px; width: 30px; height: 30px; margin-left: -15px; border-radius: 50%; pointer-events: none;
+  /* one moment's 32 numbers, each above its slider position: the slider cuts the stack */
+  #stack { display: block; width: 100%; height: 16px; margin-bottom: 6px; }
+  .flab { display: grid; row-gap: 6px; line-height: 16px; align-self: end; padding-bottom: 8px; } .flab .sl { color: var(--soft); }
+  @media (max-width: 700px) { .flab .sl { display: none; } .flab { padding-bottom: 0; } }
+  .ghost { display: none; position: absolute; top: 24px; width: 30px; height: 30px; margin-left: -15px; border-radius: 50%; pointer-events: none;
     border: 2px solid #e5483d; background: rgba(229,72,61,.12); z-index: 1; }
   body[data-step="2"]:not(.touched):not(.cue) .ghost { display: block; animation: ghost 2.6s cubic-bezier(.45,0,.3,1) .6s 3 both; }
   @keyframes ghost { 0% { left: calc(100% - 15px); opacity: 0; } 12% { opacity: 1; } 50% { left: calc(7/31*(100% - 30px) + 15px); } 88% { opacity: 1; } 100% { left: calc(100% - 15px); opacity: 0; } }
@@ -170,7 +178,7 @@
     /* the end: the share button beside the card, where there is room */
     #end .sharecard:not([hidden]) { display: flex; align-items: flex-end; gap: 22px; margin-top: 14px; }
     #end .sharecard img { flex: 0 1 680px; min-width: 0; max-width: none; }
-    #end .sharecard .pill { flex: none; margin: 0; }
+    #end .sharecard .cardside { flex: none; margin: 0; } #end .sharecard .pill { margin-top: 12px; }
   }
   /* step 1: the wave alone, without its player; the start: the sentence shows once you record */
   body[data-step="1"] #rowA .head { display: none; }
@@ -246,8 +254,8 @@
     <div class="canvasrow later" id="rowA" data-show="2"></div>
 
     <div class="fader later" id="fader" data-show="2">
-      <span class="mono">layers</span>
-      <div class="track"><span class="ghost" aria-hidden="true"></span><input type="range" id="n" min="1" max="32" value="32"><div class="ticks"><span style="left:calc(0/31*(100% - 30px) + 15px)">1</span><span class="t-narrow-hide" style="left:calc(1/31*(100% - 30px) + 15px)">2</span><span style="left:calc(7/31*(100% - 30px) + 15px)">8</span><span style="left:calc(15/31*(100% - 30px) + 15px)">16</span><span style="left:calc(31/31*(100% - 30px) + 15px)">32</span></div></div>
+      <span class="mono flab"><span class="sl">one moment</span>layers</span>
+      <div class="track"><canvas id="stack" aria-hidden="true"></canvas><span class="ghost" aria-hidden="true"></span><input type="range" id="n" min="1" max="32" value="32"><div class="ticks"><span style="left:calc(0/31*(100% - 30px) + 15px)">1</span><span class="t-narrow-hide" style="left:calc(1/31*(100% - 30px) + 15px)">2</span><span style="left:calc(7/31*(100% - 30px) + 15px)">8</span><span style="left:calc(15/31*(100% - 30px) + 15px)">16</span><span style="left:calc(31/31*(100% - 30px) + 15px)">32</span></div></div>
     </div>
     </div>
     <div class="guide" id="say1" hidden></div>
@@ -284,11 +292,13 @@
     <p class="guide-p endp"><span class="Whose">Your</span> voice, written down by Mimi as 12.5 moments a second; cut back to its caption, where only the
       words are left; then spoken again by Pocket TTS – in English, French and Spanish – in a voice made of the same kind of moments.</p>
     <div id="card" class="sharecard" hidden><img id="cardimg" alt="Your voice as Mimi writes it: the coloured wave, with how many numbers it takes">
-      <button class="pill rec" id="share">⇪ Share your card</button></div>
+      <div class="cardside"><label class="mono cname" for="cname">your name on the card <span>(optional)</span></label>
+        <input id="cname" type="text" maxlength="24" autocomplete="given-name" placeholder="e.g. Alex">
+        <button class="pill rec" id="share">⇪ Share your card</button></div></div>
     <div class="bar" style="margin-top:16px"><a class="pill rec" id="toarticle" href="../">Read the full article: how Mimi does it →</a><a class="pill" href="./">↺ Start again</a></div>
   </section>
 
 </main>
-<script src="paint.js?v=2026-12-11j"></script>
+<script src="paint.js?v=2026-12-11n"></script>
 </body>
 </html>
