@@ -105,12 +105,15 @@ class Painting:
         self.ref = {r["s"]: (r["frames"], vec.sum(0)) for r, vec in R if r["v"] == 0}
 
     def paint(self, x, s):
-        """a new recording of sentence s (float32, 24 kHz mono)"""
+        """a new recording of sentence s (float32, 24 kHz mono); s a language code (LANGS): a sentence with no
+        English reference, kept on its own time (no warp)"""
         x = clean(x); codes = M.encode(x); T = codes.shape[1]; vec = vectors(codes)
-        refT, ref = self.ref[s]
-        warp = np.zeros(T); cnt = np.zeros(T)
-        for i, j in dtw(vec.sum(0), ref): warp[i] += j; cnt[i] += 1
-        warp /= cnt
+        if s in LANGS: refT, warp = T, np.arange(T, dtype=float)
+        else:
+            refT, ref = self.ref[s]
+            warp = np.zeros(T); cnt = np.zeros(T)
+            for i, j in dtw(vec.sum(0), ref): warp[i] += j; cnt[i] += 1
+            warp /= cnt
         cum = np.cumsum(vec[1:], 0)
         z = self.lda.transform(cum.reshape(-1, cum.shape[-1])).reshape(31, T, 3)
         z = np.clip((z - self.lo) / (self.hi - self.lo), 0, 1)

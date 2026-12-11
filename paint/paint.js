@@ -60,7 +60,7 @@
   // you spoke), and the other row is laid onto it through your warp, so long takes aren't squeezed.
   const placed = new Map(); let base = null;
   function place(r) {
-    if (!base) return r;
+    if (!base || r.own) return r;
     if (!placed.has(r)) {
       let warp;
       if (r === base) warp = base.warp.map((_, i) => i);
@@ -102,21 +102,21 @@
   // the caption off, the sketch alone (layers 2 to n). Moving the fader morphs it from one real decode to the
   // next. The thin line is the full 32-layer decode, the target.
   function marksWaves(r, w, h, n) {
-    const need = S.ink ? WV : SK;
-    if (!(need instanceof Uint8Array)) { (S.ink ? waves() : sketches()).then(() => { views.forEach((v) => v.key = null); render(); }); return []; }
+    const ink = S.ink || !!r.own, need = ink ? WV : SK;
+    if (!(need instanceof Uint8Array)) { (ink ? waves() : sketches()).then(() => { views.forEach((v) => v.key = null); render(); }); return []; }
     if (!(WV instanceof Uint8Array)) { waves().then(() => { views.forEach((v) => v.key = null); render(); }); return []; }
     const { cw, X } = geo(r, w), B = D.waves.bins, T = r.frames * B, ri = D.recordings.indexOf(r);
-    if (!S.ink && D.sketch.offsets[ri] === undefined) { youSketch(r).then(() => { views.forEach((v) => v.key = null); render(); }); return []; }
-    const mid = h * 0.5, A = h * 0.44, out = [], first = S.ink ? 1 : 2;
+    if (!ink && D.sketch.offsets[ri] === undefined) { youSketch(r).then(() => { views.forEach((v) => v.key = null); render(); }); return []; }
+    const mid = h * 0.5, A = h * 0.44, out = [], first = ink ? 1 : 2;
     const full = (i) => WV[D.waves.offsets[ri] + 31 * T + Math.min(i, T - 1)] / 255;
-    const raw = S.ink ? (p, i) => WV[D.waves.offsets[ri] + (p - 1) * T + Math.min(i, T - 1)] / 255
+    const raw = ink ? (p, i) => WV[D.waves.offsets[ri] + (p - 1) * T + Math.min(i, T - 1)] / 255
                       : (p, i) => SK[D.sketch.offsets[ri] + (p - 2) * T + Math.min(i, T - 1)] / 255;
     const nn = Math.min(32, S.nShow);
     const lo = Math.max(first, Math.floor(nn)), hi = Math.max(first, Math.ceil(nn)), fr = nn < first ? 0 : nn - Math.floor(nn);
     const val = (i) => Math.pow(raw(lo, i) * (1 - fr) + raw(hi, i) * fr, 0.8);
     const xs = (f, j) => X(f) + (j / B - 0.5) * cw;
     for (let f = 0; f < r.frames; f++) {
-      const c = (k) => k >= 1 ? deep(r, Math.min(31, k), f) : [25, 27, 63], k0 = Math.floor(nn) - 1, t = nn - Math.floor(nn);   // colour glides too
+      const c = (k) => k >= 1 ? deep(r, Math.min(31, k), f) : [10, 10, 10], k0 = Math.floor(nn) - 1, t = nn - Math.floor(nn);   // colour glides too
       const c0 = c(k0), c1 = c(k0 + 1), col = c0.map((x, i) => Math.round(x + (c1[i] - x) * t)), show = nn >= first;
       out.push({ t: f * 0.08 + 0.02, k: 1, f, draw: (g) => {
         const up = [], dn = [], tgt = [];
@@ -125,7 +125,7 @@
           g.beginPath(); up.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); dn.reverse().forEach(([x, y]) => g.lineTo(x, y)); g.closePath();
           g.fillStyle = rgbs(col); g.fill();
         }
-        g.strokeStyle = "rgba(25,27,63,.45)"; g.lineWidth = 0.8;                  // the 32-layer target, above and below
+        g.strokeStyle = "rgba(10,10,10,.45)"; g.lineWidth = 0.8;                  // the 32-layer target, above and below
         for (const sgn of [-1, 1]) { g.beginPath(); tgt.forEach(([x, v], i) => i ? g.lineTo(x, mid + sgn * v) : g.moveTo(x, mid + sgn * v)); g.stroke(); }
       } });
     }
@@ -246,9 +246,12 @@
       return fetchAudio(ck, `${SERVER}/api/audio?id=${r.id}&key=${k}`); }
     return fetchAudio(key, `data/audio/${key}.m4a`);
   }
+  // the play button above the waves is for Mimi's copy: green with "Mimi's copy is playing" while it loops;
+  // the card's Original button shows its own state
   function playUI(on, copy = on) {
-    document.querySelectorAll(".play").forEach((b) => b.textContent = on ? "■\uFE0E" : "▶\uFE0E");
-    document.querySelectorAll(".guide .pill").forEach((b) => { if (/Mimi’s copy/.test(b.textContent)) b.textContent = `${copy ? "■\uFE0E" : "▶\uFE0E"} Mimi’s copy`; });
+    document.querySelectorAll(".head .play").forEach((b) => { b.textContent = copy ? "■\uFE0E" : "▶\uFE0E"; b.classList.toggle("on", copy); b.setAttribute("aria-label", copy ? "Stop Mimi’s copy" : "Play Mimi’s copy"); });
+    document.querySelectorAll(".head").forEach((h) => h.classList.toggle("on", copy));
+    document.querySelectorAll(".guide .pill").forEach((b) => { if (/Original$/.test(b.textContent)) b.textContent = `${on && !copy ? "■\uFE0E" : "▶\uFE0E"} Original`; });
   }
   function stopAll() {
     playing.forEach((p, i) => { if (p) { try { p.src.stop(); } catch {} playing[i] = null; } });
@@ -297,11 +300,11 @@
   // ---------- page ----------
   const rows = [$("rowA")];                                   // one row: the voice the path is about
   rows.forEach((row, i) => {
-    row.innerHTML = `<div class="head"><button class="play" aria-label="Play">▶\uFE0E</button><select>${D.voices.map((v, j) => `<option value="${j}">${v}</option>`).join("")}</select>
+    row.innerHTML = `<div class="head"><button class="play" aria-label="Play Mimi’s copy">▶\uFE0E</button><span class="pl">Mimi’s copy is playing</span><select>${D.voices.map((v, j) => `<option value="${j}">${v}</option>`).join("")}</select>
       </div><canvas class="paint"></canvas>`;
     const sel = row.querySelector("select"); sel.value = S.v[i];
     sel.onchange = () => { stopAll(); S.v[i] = +sel.value; render(); };
-    row.querySelector(".play").onclick = () => play(i);
+    row.querySelector(".play").onclick = () => { document.body.classList.remove("cue"); play(i); };
   });
   // a soft tick for every layer the slider passes: higher layers, a little higher tick
   let lastTick = { n: null, say: null };
@@ -318,7 +321,7 @@
     document.body.classList.add("touched");
     if (!showAll && step >= 2 && step <= 4) { const g = $("say1"), t = g.querySelector("p"), f = g.querySelector(".fig");
       if (t && step <= 3) t.innerHTML = slideText(S.n); if (f) f.innerHTML = figStack(S.n); } };   // live, no glide: it would catch the drag
-  $("n").onchange = () => { if (step >= 2) { if (!playing[0]) play(0, null, false, true); if (step === 2) guide(3); } };
+  $("n").onchange = () => { if (step === 2) guide(3); };   // the slider never starts or stops the sound; playing, it swaps live
   // the wave glides to the new number of layers instead of jumping
   let morphing = false;
   function morph() {
@@ -396,7 +399,6 @@
   document.querySelectorAll("#stops [data-n]").forEach((b) => b.onclick = () => {
     if (!S.ink) $("ink").click();                              // the stops describe caption + sketch
     $("n").value = b.dataset.n; $("n").dispatchEvent(new Event("input")); $("n").dispatchEvent(new Event("change"));
-    if (step < 3 && !playing[0]) play(0, null, false, true);
   });
   function label(n) {
     if (n === 0) return "nothing yet";
@@ -418,14 +420,22 @@
     if (A !== base) { base = A; placed.clear(); }                // one row: every recording at its own length
     [A].forEach((r, i) => {
       if (!rows[i].querySelector("canvas").clientWidth) return;   // still hidden: drawn once it shows
-      const p = playing[i], now = p ? (p.loop ? (audio().currentTime - p.t0) % p.b.duration : audio().currentTime - p.t0) : Infinity;   // while spoken: paint up to this moment
-      paint(rows[i].querySelector("canvas"), r, S.n, now, null);
+      const p = playing[i], cv = rows[i].querySelector("canvas");
+      if (p && p.loop) {                                          // looping: the whole wave stays, a red line runs over it
+        paint(cv, r, S.n, Infinity, null);
+        const v = view(cv), { X, cw } = geo(r, v.w), dpr = v.W / v.w;
+        const f = Math.min(r.frames - 1e-3, ((audio().currentTime - p.t0) % p.b.duration) / 0.08), fi = Math.floor(f);
+        const g = cv.getContext("2d"); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = "source-over";
+        g.fillStyle = "#0a0a0a"; g.fillRect((X(fi) + (f - fi - 0.5) * cw) * dpr - dpr, 0, 2 * dpr, v.H);
+      } else paint(cv, r, S.n, p ? audio().currentTime - p.t0 : Infinity, null);   // played once: paint up to this moment
     });
   }
   // ---------- your own voice ----------
   // Recorded here, run through Mimi on a small server (Hugging Face Space; on localhost: space/app.py), and painted
   // like the twelve voices, in the same row; the note names the voice Mimi's sketch finds you closest to.
-  const SERVER = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? "http://localhost:7860" : "https://itsmikato-mimi-voice.hf.space";
+  // on localhost: a local server (space/app.py) if one runs, else the Hugging Face one (it accepts localhost:8798)
+  const HF = "https://itsmikato-mimi-voice.hf.space", LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+  let SERVER = LOCAL ? "http://localhost:7860" : HF;
   const YOU = D.voices.length, CLONE = YOU + 1; let closest = null, canClone = false, lastId = null, lastS = 0;
   let fromSample = false, sampleV = null;          // the sample voice instead of a recording
   let origBuf = null, copyJob = null, origPlay = null, origFresh = false;
@@ -438,9 +448,10 @@
     rb.disabled = true;
     const slow = setTimeout(() => step === 0 && note("the Mimi server is waking up (up to a minute) – the sample voice works now"), 1500);
     for (let i = 0; i < 18; i++) {
+      if (LOCAL && i === 1) SERVER = HF;                            // no local server answered: the online one
       try { const r = await fetch(`${SERVER}/api/ping`); if (r.ok) { canClone = !!(await r.json()).clone; clearTimeout(slow); rb.disabled = false;
         if (step === 0) note("say any sentence, up to 6 s"); sayVoices(); guide(step); return; } } catch {}
-      await new Promise((ok) => setTimeout(ok, 5000));
+      if (!(LOCAL && i === 0)) await new Promise((ok) => setTimeout(ok, 5000));
     }
     clearTimeout(slow); if (step === 0) note("recording is off right now – the sample voice still works");
   })();
@@ -608,22 +619,49 @@
       }
     }
     wprog.done(); rows.forEach((row) => row.querySelector("select").value = S.v[0]); views.forEach((v) => v.key = null);
-    render(); guide(4); setTimeout(() => { if (!playing[0]) play(0, null, false, true); }, 400);
+    render(); guide(4);
   }
   function backToYou() {
     stopAll(); S.s = orig.s; S.v = [orig.v]; rows.forEach((row) => row.querySelector("select").value = orig.v);
     views.forEach((v) => v.key = null); render(); guide(3);
   }
+  // desktop: the wave gets the height the step leaves free, so the step fits the window (no scrolling)
+  function fit() {
+    const b = document.body;
+    if (showAll || matchMedia("(max-width: 700px)").matches) return b.style.removeProperty("--wave");
+    const im = $("cardimg");
+    if (step === 6 && im && im.offsetParent && im.clientHeight) {   // the end: the card as large as the window allows
+      const m = document.querySelector("main"), rest = m.offsetTop + m.offsetHeight - im.clientHeight;
+      const room = im.parentElement.clientWidth - im.nextElementSibling.offsetWidth - 22;
+      const w = Math.round(Math.max(320, Math.min(room, (innerHeight - rest - 4) * 1200 / 630)));
+      if (Math.abs(w - im.clientWidth) > 2) im.style.flexBasis = `${w}px`;
+      return;
+    }
+    const sw = [...document.querySelectorAll("#saylangs .sw")].filter((c) => c.offsetParent && c.clientHeight);
+    if (step === 5 && sw.length) {
+      const m = document.querySelector("main"), rest = m.offsetTop + m.offsetHeight - sw.reduce((a, c) => a + c.clientHeight, 0);
+      const h = Math.round(Math.max(70, Math.min(340, (innerHeight - rest - 4) / sw.length)));
+      if (Math.abs(h - sw[0].clientHeight) > 2) { b.style.setProperty("--sw", `${h}px`); sayWaves(); }
+      return;
+    }
+    const cv = [$("orig"), rows[0].querySelector("canvas")].find((c) => c.offsetParent && c.clientHeight);
+    if (!cv) return;
+    const m = document.querySelector("main"), rest = m.offsetTop + m.offsetHeight - cv.clientHeight;
+    const h = Math.round(Math.max(120, Math.min(620, innerHeight - rest - 4)));
+    if (Math.abs(h - cv.clientHeight) > 2) { b.style.setProperty("--wave", `${h}px`); render(); drawOrig(); }
+  }
+  addEventListener("resize", () => fit());
   function guide(n) {
     document.body.classList.remove("busy");
     const more = (canClone && lastId) || fromSample;                    // a clone, or the sample voice saying more
     const you = fromSample ? D.voices[sampleV] : "you", yours = fromSample ? `${D.voices[sampleV]}’s` : "your";
     if (n >= 4 && step >= 1 && step <= 3 && S.v[0] === orig.v && S.s === orig.s) snapWave();   // leaving your voice: keep its full-colour wave for the card
     if (n >= 5 || n < 2) stopAll();                                   // the loop belongs to steps 2–4
-    if (n === 5) $("sayn").value = S.n;                          // French and Spanish: as many layers as you chose
+    if (n === 5) { $("sayn").value = S.n; setTimeout(sayWaves, 500); }                          // French and Spanish: as many layers as you chose
     progress(n);
     if (n >= 1) $("live").hidden = true;                          // the recording's own wave: gone once Mimi's is there
     const same = n === step && guideBox; step = n;
+    if (!same && (n === 2 || n === 4 || n === 5)) document.body.classList.add("cue"); else if (!same) document.body.classList.remove("cue");   // the play button asks first
     if (n === 6) setTimeout(showCard, 50);
     if (!same && n >= 1 && n <= 4 && PHONE()) phoneTop();
     else if (!same && n === 2) setTimeout(() => { const r = $("rowA").getBoundingClientRect();   // the copy sweeps out here: the waves in view, not the card
@@ -635,7 +673,8 @@
     else if (!same && n >= 1 && n <= 3) into("say1");
     if (n === 1) setTimeout(() => { drawOrig(); if (origFresh) { origFresh = false; playOrig(); } }, 450);   // first the original, as the microphone heard it
     if (n !== 1) stopOrig();
-    if (!same && n === 2) compare("extract", () => { if (!playing[0]) play(0, null, false, true); });   // unless a tap started it meanwhile else if (n === 3 && !cmp.on) compare("show");
+    if (!same && n === 2) compare("extract");
+    else if (n === 3 && !cmp.on) compare("show");
     if (n !== 2 && n !== 3) uncompare();
     if (!same && n === 4) into("say1");
     if (!same && n === 6) setTimeout(() => scrollTo({ top: 0, behavior: "smooth" }), 60);   // a new phase: from its top
@@ -651,16 +690,17 @@
       if (n === 0) guideBox = null;
       if (n === 1) tell("say1", `<b>This is ${fromSample ? `${you}’s recording` : "your recording"}</b>, just as the microphone heard it: 24,000 numbers a second, one for every tiny step of the sound wave. Listen to it once more – then let Mimi make its copy.`,
         [["▶\uFE0E Listen again", playOrig], ["Make Mimi’s copy →", makeCopy, true]], figRaw());
-      if (n === 2) tell("say1", `<b>Mimi’s copy</b>, below the original: ${yours} voice rebuilt from nothing but numbers, 12.5 moments a second, each a stack of up to 32. Play both: can you hear a difference? Hardly – yet the copy needs only 400 numbers a second instead of 24,000. <b>The colours are the voice:</b> each moment is coloured by its numbers, so moments that sound alike get alike colours. Press ▶\uFE0E Mimi’s copy – it repeats – and drag the slider down while it plays: when ${fromSample ? `does ${you} stop sounding like ${you}` : "do you stop sounding like you"}?`,
-        [["▶\uFE0E Original", () => play(0, null, true)], ["▶\uFE0E Mimi’s copy", () => play(0), true], ["⇅ Lay them on top", () => compare()]], figCompare());
+      if (n === 2) tell("say1", `<b>Mimi’s copy</b>, below the original: ${yours} voice rebuilt from nothing but numbers, 12.5 moments a second, each a stack of up to 32. Play both: can you hear a difference? Hardly – yet the copy needs only 400 numbers a second instead of 24,000. <b>The colours are the voice:</b> each moment is coloured by its numbers, so moments that sound alike get alike colours. Press play above the waves – it repeats until you stop it – and drag the slider down while it plays: when ${fromSample ? `does ${you} stop sounding like ${you}` : "do you stop sounding like you"}?`,
+        [["▶\uFE0E Original", () => play(0, null, true)], ["⇅ Lay them on top", () => compare()]], figCompare());
       if (n === 3) tell("say1", slideText(S.n),
-        [["▶\uFE0E Mimi’s copy", () => play(0)], ["⇅ Lay on top of the original", () => compare()], more ? [fromSample ? `${you} says something new →` : "Your clone →", goClone, true] : ["Finish →", () => guide(6), true]], figStack(S.n));
-      if (n === 4) tell("say1", `${fromSample ? `${you} again – a new sentence,` : "Your voice, saying something you never said –"} generated by Pocket TTS, frame by frame, in a codec built like Mimi – then written down by Mimi as numbers again. Press play, it repeats – slide the layers while it plays.`,
-        [["▶\uFE0E Mimi’s copy", () => play(0)], ["← back", backToYou], ["French and Spanish →", () => guide(5), true]], figStack(S.n));
+        [["⇅ Lay on top of the original", () => compare()], more ? [fromSample ? `${you} says something new →` : "Your clone →", goClone, true] : ["Finish →", () => guide(6), true]], figStack(S.n));
+      if (n === 4) tell("say1", `${fromSample ? `${you} again – a new sentence,` : "Your voice, saying something you never said –"} generated by Pocket TTS, frame by frame, in a codec built like Mimi – then written down by Mimi as numbers again. Press play above the wave – it repeats – and slide the layers while it plays.`,
+        [["← back", backToYou], ["French and Spanish →", () => guide(5), true]], figStack(S.n));
       if (n === 5) tell("say3", "Mimi’s numbers don’t know which language they carry: Mimi writes French down as easily as English. So the same voice can speak French and Spanish – only Pocket TTS needs a model for each language.",
         [["← back", () => guide(4)], ["Finish →", () => guide(6), true]], figLang());
       if (n === 6) guideBox = null;
       reveal(n);
+      requestAnimationFrame(fit);
     });
   }
   // while sliding (steps 2–3): what this many layers cost, and what is left of the voice
@@ -697,7 +737,7 @@
     g.fillText(F ? `Plain audio needs ${fmt(F * 1920)} – and it still sounds like ${name ? name : "me"}.` : "", 56, 128 + wh + 96);
     g.globalAlpha = 0.6; g.font = '20px "Mono", monospace';
     g.fillText("itsmikato.github.io/mimi-desk/paint  ·  Mimi by Kyutai", 56, H - 34);
-    cardCanvas = c; $("cardimg").src = c.toDataURL("image/png"); box.hidden = false;
+    cardCanvas = c; $("cardimg").onload = () => requestAnimationFrame(fit); $("cardimg").src = c.toDataURL("image/png"); box.hidden = false;
   }
   $("share").onclick = () => cardCanvas && cardCanvas.toBlob(async (blob) => {
     const file = new File([blob], fromSample ? "mimi-voice.png" : "my-voice-by-mimi.png", { type: "image/png" });
@@ -811,9 +851,10 @@
       try { await track.applyConstraints({ echoCancellation: false, noiseSuppression: false, autoGainControl: false }); } catch {}
     const st = got(), sess = navigator.audioSession ? navigator.audioSession.type : "no session";
     await ac.resume();
+    if (step >= 1) { toStart(false); $("record").className = "pill rec"; }   // a new take: the old one leaves the screen
     // a short countdown, with the sentence to say on screen, so nobody is caught mid-breath
-    { const b = $("record"); glide(() => { document.body.classList.add("asked", "go"); progress(0.2); render(); }); b.classList.add("count"); asking = true;
-      for (const c of ["3", "2", "1"]) { b.textContent = c; note("get ready – read the sentence above, or say your own"); await new Promise((ok) => setTimeout(ok, 900)); }
+    { const b = $("record"); glide(() => { document.body.classList.add("asked", "go", "recmode"); progress(0.2); render(); }); b.classList.add("count"); asking = true;
+      for (const c of ["3", "2", "1"]) { b.textContent = c; note("Get ready to read the sentence"); await new Promise((ok) => setTimeout(ok, 900)); }
       b.classList.remove("count"); asking = false; }
     const s = S.s, btn = $("record"), chunks = [], src = ac.createMediaStreamSource(stream);
     const tap = await tapNode(ac, (d) => { if (mr) chunks.push(d); }), mute = ac.createGain(); mute.gain.value = 0;
@@ -822,7 +863,7 @@
     const an = ac.createAnalyser(); an.fftSize = 2048; src.connect(an);
     let timer = 0;
     mr = { stop() {
-      if (!mr) return; mr = null; clearTimeout(timer); prog.stop(); btn.classList.remove("on");
+      if (!mr) return; mr = null; clearTimeout(timer); prog.stop(); btn.classList.remove("on"); document.body.classList.remove("recmode", "speaking");
       try { src.disconnect(); tap.disconnect(); mute.disconnect(); } catch {}
       stream.getTracks().forEach((t) => t.stop()); session("auto");   // back to normal output (not the iPhone's earpiece)
       const n = chunks.reduce((a, c) => a + c.length, 0), buf = ac.createBuffer(1, Math.max(1, n), ac.sampleRate);
@@ -838,7 +879,7 @@
       submit(async () => buf, s);
     } };
     glide(() => { btn.className = "pill rec on"; btn.textContent = "■ Stop"; $("sample").hidden = true; document.body.classList.add("asked", "go"); });
-    note("say any sentence, up to 6 s");
+    note("Speak now – read the sentence"); document.body.classList.add("speaking");
     prog.start(MAX_REC, "recording", true); progress(0.3);
     timer = setTimeout(() => mr && mr.stop(), MAX_REC * 1000);
     // stop by itself after about a second of quiet, once you have spoken: the take is as long as your speech
@@ -877,6 +918,20 @@
     : e.name === "TypeError" ? "The Mimi server did not answer – record again in a minute."
     : /^\d+$/.test(e.message) ? `The Mimi server answered with an error (${e.message}) – record again.`
     : `The recording could not be read (${e.name}: ${e.message}) – record again, or try the sample voice.`;
+  // a take that failed (silent, or the server didn't answer): back to the start – one record button, the reason under
+  // it, no empty wave and no second "record again" in a card
+  function takeFailed(e) {
+    toStart(); glide(() => { $("sample").hidden = false; note(errText(e)); });
+  }
+  // back to the start: no old recording, copy or card on screen (a failed take, or a new take after one)
+  function toStart(button = true) {
+    stopAll(); stopOrig(); origBuf = null; copyJob = null; origFresh = false; shown = 0;
+    if (S.v[0] === YOU || S.v[0] === CLONE) S.v = [0];          // the sentence to read, not the old take's heading
+    if (!showAll) document.querySelectorAll("[data-show]").forEach((el) => { if (+el.dataset.show >= 1) el.classList.add("later"); });
+    document.querySelectorAll(".guide").forEach((g) => g.hidden = true);
+    guide(0);
+    if (button) glide(() => { const rb = $("record"); rb.className = "pill rec"; rb.textContent = "● Record again"; rb.disabled = false; render(); });
+  }
   async function submit(getRaw, s) {
     const btn = $("record"); $("sample").hidden = true; note("");
     let raw; try { raw = await getRaw(); } catch (e) { note(errText(e)); return; }
@@ -892,8 +947,7 @@
       if (!res.ok) throw new Error(res.status);
       return res.json();
     })();
-    job.p.catch((e) => { if (copyJob === job && step === 1 && !document.body.classList.contains("busy"))
-      tell("say1", errText(e), [["↺ Record again", () => $("record").click(), true]]); });
+    job.p.catch((e) => { if (copyJob === job && step === 1 && !document.body.classList.contains("busy")) takeFailed(e); });
     btn.className = "linkish mono"; btn.textContent = "↺ record again"; btn.disabled = false;
     render(); guide(1);
   }
@@ -914,7 +968,7 @@
     else {
       wprog.start(10, "Mimi is writing you down");
       let o; try { o = await copyJob.p; } catch (e) {
-        scanning = false; drawOrig(); wprog.stop(); document.body.classList.remove("busy"); tell("say1", errText(e), [["↺ Record again", () => $("record").click(), true]]); return; }
+        scanning = false; wprog.stop(); document.body.classList.remove("busy"); takeFailed(e); return; }
       await sleep(Math.max(0, READ - (performance.now() - t0)));
       applyCopy(o);
     }
@@ -982,8 +1036,10 @@
   };
   function cloneId(s) {
     const k = `${lastId}-${s}`, q = LANGS[s] ? `s=0&lang=${s}` : `s=${s}`;
-    if (!cloneIds.has(k)) cloneIds.set(k, fetch(`${SERVER}/api/clone?id=${lastId}&${q}&paint=0`, { method: "POST" })
-      .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((o) => o.id)
+    const ask = (paint) => fetch(`${SERVER}/api/clone?id=${lastId}&${q}${paint ? "" : "&paint=0"}`, { method: "POST" })
+      .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); });
+    if (!cloneIds.has(k)) cloneIds.set(k, ask(!!LANGS[s]).catch((e) => { if (LANGS[s] && e.message === "400") return ask(false); throw e; })   // a server without painted languages
+      .then((o) => { if (LANGS[s] && o.paint) langRecs.set(`clone-${lastId}-${s}`, ownRec(o, s, CLONE)); return o.id; })
       .catch((e) => { cloneIds.delete(k); throw e; }));
     return cloneIds.get(k);
   }
@@ -993,25 +1049,80 @@
   }
   const sayN = () => +$("sayn").value, fileStop = (n) => Math.max(...D.stops.filter((x) => x <= n));   // the voices' files: 1, 2, 4, 8, 16, 32
   let lastSay = null;
-  function stopSay() { if (sayNow) { try { sayNow.src.stop(); } catch {} sayNow.row.classList.remove("on"); sayNow = null; } }
+  function stopSay() { if (sayNow) { try { sayNow.src.stop(); } catch {} sayNow.row.classList.remove("on"); sayNow.row.querySelector(".st").textContent = ""; sayNow.row.querySelector(".sp").textContent = "▶\uFE0E";
+    if (sayNow.b) sayWave(sayNow.row, sayNow.b); sayNow = null; } }
   async function say(s) {
     const row = sayRows[s], was = sayNow && sayNow.row === row; stopSay(); stopAll(); audio().resume();
     if (was) return;
     lastSay = s;
-    const n = sayN(), v = $("sayv").value, key = v === "clone" ? `clone-${lastId}-${s}-${n}` : `${v}-${s}-${fileStop(n)}`, st = row.querySelector(".st");
-    if (!sayCache.has(key)) sayCache.set(key, v === "clone" ? cloneAudio(s, n)
-      : fetch(`data/audio/${s}-${v}-${fileStop(n)}.m4a`).then((r) => r.arrayBuffer()).then((b) => audio().decodeAudioData(b)));
+    const n = sayN(), v = $("sayv").value, key = sayKey(s), st = row.querySelector(".st");
+    sayBuf(s);
     st.textContent = v === "clone" ? (cloneIds.has(`${lastId}-${s}`) ? "Mimi is decoding…" : LANGS[s] ? `Pocket TTS is speaking ${LANGS[s][0]} as you…` : "Pocket TTS is speaking as you…") : "…";
     let b; try { b = await sayCache.get(key); } catch { sayCache.delete(key); st.textContent = "no answer – try again"; return; }
-    st.textContent = "";
+    row.rec = LANGS[s] ? await langRec(s) : null; if (sayNow || lastSay !== s) return;   // a tap elsewhere meanwhile
+    st.textContent = LANGS[s] ? `${LANGS[s][0]} is playing` : "playing"; sayWave(row, b); document.body.classList.remove("cue");
+    row.querySelector(".sp").textContent = "■\uFE0E";
     const src = audio().createBufferSource(); src.buffer = b; out(audio(), src, n); src.start();
-    sayNow = { src, row }; row.classList.add("on");
+    sayNow = { src, row, b, t0: audio().currentTime }; row.classList.add("on");
     src.onended = () => { if (sayNow && sayNow.src === src) stopSay(); };
+  }
+  // step 5 in colour: the sample voices' French and Spanish, painted offline (data/langs.json), and your clone's,
+  // painted by the server; each on its own time (r.own)
+  const langRecs = new Map(); let langsJson = null;
+  function ownRec(o, s, v) {
+    const b = Uint8Array.from(atob(o.waves), (c) => c.charCodeAt(0)), ri = D.recordings.length;
+    const r = { s, v, own: true, frames: o.frames, warp: o.warp, refFrames: o.refFrames, paint: o.paint, mag: o.mag };
+    const all = new Uint8Array(WV.length + b.length); all.set(WV); all.set(b, WV.length);
+    D.recordings.push(r); D.waves.offsets[ri] = WV.length; D.waves.distance[ri] = o.distance; WV = all;
+    return r;
+  }
+  async function langRec(s) {                                     // the painted recording for this row, or null (black wave)
+    const v = $("sayv").value;
+    if (v === "clone") { try { await cloneId(s); } catch {} return langRecs.get(`clone-${lastId}-${s}`) || null; }
+    const k = `${v}-${s}`;
+    if (!langRecs.has(k)) {
+      try { langsJson = langsJson || fetch("data/langs.json").then((r) => r.json()); const L = await langsJson; await waves();
+        if (!langRecs.has(k) && L[s] && L[s][+v]) langRecs.set(k, ownRec(L[s][+v], s, +v)); } catch { langsJson = null; }
+    }
+    return langRecs.get(k) || null;
+  }
+  const sayKey = (s) => { const n = sayN(), v = $("sayv").value; return v === "clone" ? `clone-${lastId}-${s}-${n}` : `${v}-${s}-${fileStop(n)}`; };
+  function sayBuf(s) {                                            // the sentence's audio, fetched (or generated) once
+    const key = sayKey(s), n = sayN(), v = $("sayv").value;
+    if (!sayCache.has(key)) sayCache.set(key, v === "clone" ? cloneAudio(s, n)
+      : fetch(`data/audio/${s}-${v}-${fileStop(n)}.m4a`).then((r) => r.arrayBuffer()).then((b) => audio().decodeAudioData(b)));
+    const p = sayCache.get(key); p.catch(() => sayCache.delete(key)); return p;
+  }
+  // step 5: each language's wave, black like the original; while it plays, a black line runs over it
+  function sayWave(row, b, at = -1) {
+    const cv = row.querySelector(".sw"); if (!cv || !cv.clientWidth) return;
+    if (row.rec) {                                                // painted: Mimi's colours, with the line while it plays
+      paint(cv, row.rec, sayN(), Infinity, null);
+      if (at >= 0) { const v = view(cv), { X, cw } = geo(row.rec, v.w), dpr = v.W / v.w, r = row.rec;
+        const f = Math.min(r.frames - 1e-3, at / 0.08), fi = Math.floor(f), g = cv.getContext("2d");
+        g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = "#0a0a0a"; g.fillRect((X(fi) + (f - fi - 0.5) * cw) * dpr - dpr, 0, 2 * dpr, v.H); }
+      return;
+    }
+    const dpr = devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight; cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+    const g = cv.getContext("2d"); g.scale(dpr, dpr); g.clearRect(0, 0, w, h);
+    if (!b.peaks || b.peaks.length !== Math.round(w)) {                 // the loudest sample per pixel column
+      const x = b.getChannelData(0), N = Math.round(w), per = x.length / N, pk = new Float32Array(N); let mx = 1e-9;
+      for (let i = 0; i < N; i++) { let m = 0; for (let j = Math.floor(i * per), e = Math.floor((i + 1) * per); j < e; j++) m = Math.max(m, Math.abs(x[j])); pk[i] = m; mx = Math.max(mx, m); }
+      for (let i = 0; i < N; i++) pk[i] /= mx; b.peaks = pk;
+    }
+    const pk = b.peaks, c = h / 2, A = h * 0.46;
+    g.beginPath(); g.moveTo(0, c); pk.forEach((m, i) => g.lineTo(i, c - Math.pow(m, 0.8) * A));
+    for (let i = pk.length - 1; i >= 0; i--) g.lineTo(i, c + Math.pow(pk[i], 0.8) * A); g.closePath();
+    g.fillStyle = "#0a0a0a"; g.fill();
+    if (at >= 0) { g.fillStyle = "#0a0a0a"; g.fillRect(Math.min(w - 2, at / b.duration * w) - 1, 0, 2, h); }
+  }
+  async function sayWaves() {                                    // on entering step 5: both waves, one after the other
+    for (const k of Object.keys(LANGS)) { try { const b = await sayBuf(k); sayRows[k].rec = await langRec(k); sayWave(sayRows[k], b); } catch {} }
   }
   const sayRows = {};
   [[EN, "saylist", D.sentences[EN]], ...Object.entries(LANGS).map(([k, [, t, en]]) => [k, "saylangs", t, en])].forEach(([s, box, t, en]) => {
     const row = document.createElement("button"); row.className = "sayrow";
-    row.innerHTML = `<span class="sp">▶\uFE0E</span><span class="tx" ${LANGS[s] ? `lang="${s}"` : ""}>“${t}”${en ? `<small>${en}</small>` : ""}</span><span class="st mono"></span>`;
+    row.innerHTML = `<span class="sp">▶\uFE0E</span><span class="tx" ${LANGS[s] ? `lang="${s}"` : ""}>“${t}”${en ? `<small>${en}</small>` : ""}</span><span class="st mono"></span>${LANGS[s] ? `<canvas class="sw" aria-hidden="true"></canvas>` : ""}`;
     row.onclick = () => say(s); $(box).append(row); sayRows[s] = row;
   });
   $("sayv").onchange = stopSay;
@@ -1019,7 +1130,9 @@
   $("sayn").onchange = () => { if (lastSay !== null) { stopSay(); say(lastSay); } };   // let go: hear the same sentence again
   sayVoices();
 
-  (function tick() { if (playing.some(Boolean)) render(); requestAnimationFrame(tick); })();
+  (function tick() { if (playing.some(Boolean)) render();
+    if (sayNow && sayNow.b && sayNow.row.querySelector(".sw")) sayWave(sayNow.row, sayNow.b, audio().currentTime - sayNow.t0);
+    requestAnimationFrame(tick); })();
   addEventListener("resize", render);
   render();
 })();

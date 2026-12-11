@@ -45,11 +45,15 @@
   .saylist { display: grid; gap: 8px; margin-top: 16px; }
   .sayrow { display: grid; grid-template-columns: 44px 1fr auto; gap: 12px; align-items: center; text-align: left; background: #fff; border: 1.5px solid rgba(10,10,10,.18); border-radius: 12px; padding: 10px 14px; cursor: pointer; color: var(--ink); }
   .sayrow:hover { border-color: var(--ink); }
-  .sayrow.on { border-color: #e5483d; background: #fff6f4; }
-  .sayrow .sp { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--ink); color: #fff; font-size: 13px; }
-  .sayrow.on .sp { background: #e5483d; }
+  .sayrow.on { border-color: #1fc46a; }
+  /* the same play button as above the waves: white, green while it plays, a red ring asks for the first tap */
+  .sayrow .sp { width: 40px; height: 40px; box-sizing: border-box; border-radius: 50%; display: grid; place-items: center; background: #fff; border: 1.5px solid var(--ink); color: var(--ink); font-size: 14px; }
+  .sayrow.on .sp { background: #1fc46a; border-color: #1fc46a; color: #fff; }
+  .sayrow.on .st { color: #12a150; font: 13px "Mono", monospace; }
+  body.cue[data-step="5"] #saylangs .sayrow:first-child .sp { border-color: #e5483d; color: #e5483d; animation: cue 1.5s ease-out infinite; }
   .sayrow .tx { font: italic 21px/1.3 "Garamond", serif; }
   .sayrow .st { font-size: 12px; color: #e5483d; }
+  .sayrow .sw { grid-column: 1 / -1; display: block; width: 100%; height: var(--sw, 90px); }
   .sayrow .tx small { display: block; font: 13px/1.4 "Mono", monospace; color: var(--soft); font-style: normal; margin-top: 4px; }
   .fine { flex-basis: 100%; font-size: 11px; opacity: .6; }
   .recbox .rec.on { animation: pulse 1s ease-in-out infinite alternate; }
@@ -127,7 +131,7 @@
   .track { position: relative; }
   .ghost { display: none; position: absolute; top: 2px; width: 30px; height: 30px; margin-left: -15px; border-radius: 50%; pointer-events: none;
     border: 2px solid #e5483d; background: rgba(229,72,61,.12); z-index: 1; }
-  body[data-step="2"]:not(.touched) .ghost { display: block; animation: ghost 2.6s cubic-bezier(.45,0,.3,1) .6s 3 both; }
+  body[data-step="2"]:not(.touched):not(.cue) .ghost { display: block; animation: ghost 2.6s cubic-bezier(.45,0,.3,1) .6s 3 both; }
   @keyframes ghost { 0% { left: calc(100% - 15px); opacity: 0; } 12% { opacity: 1; } 50% { left: calc(7/31*(100% - 30px) + 15px); } 88% { opacity: 1; } 100% { left: calc(100% - 15px); opacity: 0; } }
   body.busy[data-step="0"] #recbox, body.busy[data-step="0"] #text { display: none; }
   body.busy #say1 { display: none; }
@@ -141,8 +145,41 @@
   .artonly { display: none; } body.all .artonly { display: block; }
   .guide p b { font-weight: 600; }
   .guide .pill { font-size: 16px; padding: 10px 20px; }
-  /* steps 1–2: the wave alone, without its player and voice menu; the start: the sentence shows once you record */
-  body[data-step="1"] #rowA .head, body[data-step="2"] #rowA .head { display: none; }
+  /* recording: the sentence, the countdown and then "speak now" in the middle of the screen, the live wave wide */
+  body.recmode:not(.all) #start { min-height: calc(100svh - 90px); box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; text-align: center; }
+  body.recmode.go:not(.all) #text { font-size: clamp(26px, 3.4vw, 44px); line-height: 1.25; max-width: 24em; margin: 0 auto 26px; text-align: center; }
+  body.recmode:not(.all) .recbox { flex-direction: column; align-items: center; justify-content: center; gap: 16px; }
+  body.recmode:not(.all) #sample, body.recmode:not(.all) #all { display: none; }
+  body.recmode:not(.all) #recnote { order: 1; flex: none; font: 600 22px/1.3 "Inter", sans-serif; color: var(--ink); text-align: center; }
+  body.recmode.speaking:not(.all) #recnote { color: #e5483d; }
+  body.recmode.speaking:not(.all) #recnote::before { content: ""; display: inline-block; width: 14px; height: 14px; margin-right: 10px; border-radius: 50%; background: #e5483d; vertical-align: 1px; animation: recdot 1s ease-in-out infinite; }
+  @keyframes recdot { 50% { opacity: .25; } }
+  body.recmode:not(.all) #live { order: 2; flex: none; align-self: stretch; height: clamp(140px, 30vh, 340px); }
+  body.recmode:not(.all) #record { order: 3; }
+  body.recmode:not(.all) #record.count { width: 120px; height: 120px; font-size: 56px; }
+  body.recmode.speaking:not(.all) #record { font-size: 18px; padding: 12px 28px; }
+  body.recmode:not(.all) #prog { order: 4; flex: none; width: min(460px, 100%); margin: 0 auto; }
+  /* desktop, guided: every step fits the window without scrolling – less space around, a compact card, and the wave
+     takes the height that is left (--wave, set by fit() in paint.js) */
+  @media (min-width: 701px) {
+    body.go:not(.all) main { padding-top: 14px; padding-bottom: 14px; }
+    body:not(.all) canvas.paint { height: var(--wave, 380px); }
+    body:not(.all) .guide { margin-top: 14px; padding: 14px 22px; }
+    body:not(.all) .guide p { font-size: 19.5px; line-height: 1.4; max-width: 36em; }
+    body:not(.all) .canvasrow, body:not(.all) #orig { margin-top: 10px; }
+    /* the end: the share button beside the card, where there is room */
+    #end .sharecard:not([hidden]) { display: flex; align-items: flex-end; gap: 22px; margin-top: 14px; }
+    #end .sharecard img { flex: 0 1 680px; min-width: 0; max-width: none; }
+    #end .sharecard .pill { flex: none; margin: 0; }
+  }
+  /* step 1: the wave alone, without its player; the start: the sentence shows once you record */
+  body[data-step="1"] #rowA .head { display: none; }
+  /* the one play button for Mimi's copy: a red ring asks for the first tap; green while the copy plays (it loops) */
+  .head .pl { display: none; font: 13px "Mono", monospace; color: #12a150; }
+  .head.on .pl { display: inline; }
+  .head .play.on { background: #1fc46a; border-color: #1fc46a; color: #fff; }
+  body.cue #rowA .head .play { border-color: #e5483d; color: #e5483d; animation: cue 1.5s ease-out infinite; }
+  @keyframes cue { 0% { box-shadow: 0 0 0 0 rgba(229,72,61,.55); } 80%, 100% { box-shadow: 0 0 0 14px rgba(229,72,61,0); } }
   body.intro:not(.asked) #text { display: none; }
   body.intro:not(.go) #all { flex-basis: 100%; margin-top: 6px; opacity: .7; }
   body.go #all, body:not(.intro) #all { display: none; }
@@ -252,6 +289,6 @@
   </section>
 
 </main>
-<script src="paint.js?v=2026-12-11b"></script>
+<script src="paint.js?v=2026-12-11i"></script>
 </body>
 </html>

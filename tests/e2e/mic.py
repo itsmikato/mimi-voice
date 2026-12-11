@@ -1,6 +1,7 @@
 """Fake microphone input for the recording test: a Pocket TTS voice (AI-generated, from painting/tts) saying the
 first sentence, at 48 kHz 16-bit like a real mic, with silence around it so the page's auto-stop ends the take.
-Writes .out/voice.wav (normal level) and .out/quiet.wav (-30 dB, like an iPhone mic without auto gain)."""
+Writes .out/voice.wav (normal level), .out/quiet.wav (-30 dB, like an iPhone mic without auto gain) and
+.out/silent.wav (a dead microphone)."""
 from pathlib import Path
 import numpy as np
 from scipy.io import wavfile
@@ -15,4 +16,5 @@ x = np.concatenate([np.zeros(48000 * 3 // 10), x / np.abs(x).max() * 0.8, np.zer
 (HERE / ".out").mkdir(exist_ok=True)
 for name, gain in (("voice", 1.0), ("quiet", 10 ** (-30 / 20))):
     wavfile.write(HERE / ".out" / f"{name}.wav", 48000, (np.clip(x * gain, -1, 1) * 32767).astype(np.int16))
-print("wrote .out/voice.wav, .out/quiet.wav")
+wavfile.write(HERE / ".out" / "silent.wav", 48000, np.zeros(48000 * 4, dtype=np.int16))   # a dead microphone
+print("wrote .out/voice.wav, .out/quiet.wav, .out/silent.wav")

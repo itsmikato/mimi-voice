@@ -109,14 +109,13 @@ class Handler(BaseHTTPRequestHandler):
         if lang and lang not in C.langs: return self.send({"error": "language"}, code=400 if lang not in V.LANGS else 503)
         s = int(q.get("s", "0"))
         if not 0 <= s < len(P.sentences): return self.send({"error": "sentence"}, code=400)
-        if lang and q.get("paint") != "0": return self.send({"error": "listen only"}, code=400)
         with LOCK:
             y = C.say(rec["x"], V.LANGS[lang][1] if lang else P.sentences[s], seed=s, lang=lang)
             if q.get("paint") == "0":                      # only to listen (at any layers): Mimi's numbers, no painting
                 x = V.clean(y); forget(); i = uuid.uuid4().hex
                 KEPT[i] = {"x": x, "codes": M.encode(x), "t": time.time(), "sketch": None, "clone": True}
                 return self.send({"id": i, "s": s})
-            x, codes, out = P.paint(y, s)
+            x, codes, out = P.paint(y, lang or s)           # another language: painted on its own time
             forget(); out["id"] = uuid.uuid4().hex; KEPT[out["id"]] = {"x": x, "codes": codes, "t": time.time(), "sketch": None, "clone": True}
         self.send(out)
 

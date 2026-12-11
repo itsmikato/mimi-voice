@@ -14,7 +14,7 @@ export async function open({ phone = false, ios = false, wav = null } = {}) {
   const browser = await chromium.launch({ channel: "chrome", args });
   const page = await browser.newPage(phone || ios
     ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, ...(ios ? { userAgent: IPHONE_UA } : {}) }
-    : { viewport: { width: 1280, height: 860 } });
+    : { viewport: { width: 1440, height: 800 } });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.addInitScript(() => {
@@ -37,26 +37,39 @@ export async function open({ phone = false, ios = false, wav = null } = {}) {
 export const step = (page) => page.evaluate(() => +document.body.dataset.step);
 export const toStep = (page, n, timeout = 120000) => page.waitForFunction((n) => +document.body.dataset.step === n, n, { timeout });
 export const playBtn = (page) => page.evaluate(() => document.querySelector("#rowA .play").textContent);
-export const copyPill = (page) => page.locator(".guide:not([hidden]) .pill", { hasText: "Mimi’s copy" });
+export const playTop = (page) => page.locator("#rowA .head .play");
+export const cue = (page) => page.evaluate(() => document.body.classList.contains("cue"));
 export async function slide(page, values, gap = 250) {
   for (const n of values) { await page.evaluate((n) => { const s = document.getElementById("n"); s.value = n; s.dispatchEvent(new Event("input")); }, n); await page.waitForTimeout(gap); }
 }
-// the copy played to its end on its own: the audio clock runs (on a frozen clock it never ends)
-export async function copyPlaysThrough(page) {
-  await page.waitForFunction(() => document.querySelector("#rowA .play").textContent.startsWith("■"), null, { timeout: 60000 });
-  await page.waitForFunction(() => document.querySelector("#rowA .play").textContent.startsWith("▶"), null, { timeout: 30000 });
-}
-// Mimi's copy loops until stop, and slider moves swap the layers at the running position
+// the play button above the waves loops Mimi's copy (green, "Mimi's copy is playing") until stop; slider moves swap
+// the layers at the running position; sound reaches the speakers (on a frozen audio clock nothing would)
 export async function loopAndSlide(page, label) {
-  await page.evaluate(() => window.__starts = []);
-  await copyPill(page).click(); await page.waitForTimeout(500);
+  await page.evaluate(() => { window.__starts = []; window.__peak = 0; });
+  await playTop(page).click();
+  await page.waitForFunction(() => window.__starts.length > 0, null, { timeout: 20000 }).catch(() => {});   // your voice: fetched from the server first
+  await page.waitForTimeout(300);
   const first = await page.evaluate(() => window.__starts[0]);
-  check(first && first.loop, `${label}: ▶ Mimi’s copy starts a loop`);
+  check(first && first.loop, `${label}: the play button starts Mimi’s copy as a loop`);
+  check(await page.evaluate(() => { const h = document.querySelector("#rowA .head"), b = h.querySelector(".play");
+    return h.classList.contains("on") && b.classList.contains("on") && getComputedStyle(b).backgroundColor === "rgb(31, 196, 106)" && h.querySelector(".pl").offsetParent !== null; }),
+    `${label}: the button is green with “Mimi’s copy is playing” next to it`);
+  check(!(await cue(page)), `${label}: no red cue while playing`);
   await page.waitForTimeout((first ? first.dur : 3) * 1000 + 700);
   check((await playBtn(page)).startsWith("■"), `${label}: still playing after one full length`);
+  check(await page.evaluate(() => window.__peak) > 0.2, `${label}: the copy is audible (peak ${(await page.evaluate(() => window.__peak)).toFixed(2)})`);
   await slide(page, [20, 12, 8, 4, 2, 1]); await page.waitForTimeout(2500);
   const swaps = await page.evaluate(() => window.__starts.slice(1));
   check(swaps.length >= 2 && swaps.every((s) => s.loop) && swaps.some((s) => s.off > 0.05), `${label}: slider swaps mid-sentence (${swaps.map((s) => s.off.toFixed(2)).join(" ")})`);
-  await copyPill(page).click(); await page.waitForTimeout(300);
-  check((await playBtn(page)).startsWith("▶"), `${label}: stop ends the loop`);
+  await playTop(page).click(); await page.waitForTimeout(300);
+  check((await playBtn(page)).startsWith("▶") && !(await page.evaluate(() => document.querySelector("#rowA .head").classList.contains("on"))), `${label}: stop ends the loop and the green`);
+  await page.evaluate(() => window.__starts = []);
+  await slide(page, [16]); await page.evaluate(() => document.getElementById("n").dispatchEvent(new Event("change"))); await page.waitForTimeout(1500);
+  check(await page.evaluate(() => window.__starts.length) === 0, `${label}: the slider alone starts no sound`);
+}
+
+// desktop, guided: a step fits the window – nothing to scroll
+export async function fits(page, label, n) {
+  const r = await page.evaluate(() => [document.scrollingElement.scrollHeight, innerHeight]);
+  check(r[0] <= r[1] + 2, `${label}: step ${n} fits the window without scrolling (${r[0]} of ${r[1]} px)`);
 }
