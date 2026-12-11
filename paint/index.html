@@ -202,6 +202,8 @@
   /* each step is one view transition: these parts glide to their new place instead of jumping */
   #head .kicker { line-height: 1.7; text-wrap: balance; } #head .kicker a, #head .kicker .nw, #head .kicker .steplink { white-space: nowrap; }
   h1 { text-wrap: balance; } .lede { view-transition-name: lede; } .kicker { view-transition-name: kicker; }
+  ::view-transition-group(handover) { animation-duration: .7s; }
+  ::view-transition-old(handover), ::view-transition-new(handover) { height: 100%; object-fit: fill; }
   #start { view-transition-name: start; } #rowA { view-transition-name: wave; } #orig { view-transition-name: orig; } #fader { view-transition-name: fader; }
   #say1 { view-transition-name: say1; } #work { view-transition-name: work; } #head { view-transition-name: head; } #recbox { view-transition-name: recbox; } #text { view-transition-name: prompt; }
   ::view-transition-group(*) { animation-duration: .5s; animation-timing-function: cubic-bezier(.3,.7,.2,1); }
@@ -299,6 +301,6 @@
   </section>
 
 </main>
-<script src="paint.js?v=2026-12-11p"></script>
+<script src="paint.js?v=2026-12-11r"></script>
 </body>
 </html>
