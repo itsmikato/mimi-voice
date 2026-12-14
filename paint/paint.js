@@ -215,8 +215,9 @@
   for (const ev of ["touchend", "click"]) addEventListener(ev, wake, true);
   // every decode is set to the same peak, so the buzzy caption-only version (1 layer) sounds loudest: play it quieter
   const level = (n) => n <= 1 ? 0.45 : 1;
-  // every sound to the same peak first (your raw take is quiet: the microphone runs without auto gain), then a gentle
-  // compressor and a boost, so phones play it loud without clipping
+  // every sound to the same peak first (your raw take is quiet: the microphone runs without auto gain), then a fixed
+  // boost into a limiter, so phones play it loud without clipping. No compressor: it lifted the quiet parts too, and a
+  // noisy room came back as loud as the voice (Chrome test: noise +13.5 dB, voice +4.4 dB; now +4 / +2)
   const peaks = new WeakMap();
   function peakOf(b) {
     if (!peaks.has(b)) { const x = b.getChannelData(0); let m = 1e-4; for (let i = 0; i < x.length; i += 3) m = Math.max(m, Math.abs(x[i])); peaks.set(b, m); }
@@ -225,14 +226,12 @@
   const master = new WeakMap();
   function bus(c) {
     if (!master.has(c)) {
-      const k = c.createDynamicsCompressor(); k.threshold.value = -20; k.knee.value = 8; k.ratio.value = 4; k.attack.value = 0.003; k.release.value = 0.25;
-      const g = c.createGain(); g.gain.value = 1.9; k.connect(g);
-      const lim = c.createDynamicsCompressor(); lim.threshold.value = -1.5; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.001; lim.release.value = 0.08;
-      const trim = c.createGain(); trim.gain.value = 0.97; g.connect(lim); lim.connect(trim); trim.connect(c.destination); master.set(c, k);   // a limiter last: no clipping
+      const lim = c.createDynamicsCompressor(); lim.threshold.value = -3; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.001; lim.release.value = 0.1;
+      const trim = c.createGain(); trim.gain.value = 0.9; lim.connect(trim); trim.connect(c.destination); master.set(c, lim);   // only a limiter: no clipping
     }
     return master.get(c);
   }
-  function out(c, src, n) { const g = c.createGain(); g.gain.value = level(n) * Math.min(30, 0.95 / peakOf(src.buffer)); src.connect(g); g.connect(bus(c)); return g; }
+  function out(c, src, n) { const g = c.createGain(); g.gain.value = level(n) * Math.min(30, 1.44 / peakOf(src.buffer)); src.connect(g); g.connect(bus(c)); return g; }   // 0.9 peak ×1.6 boost, never above 30×
   const stop_ = () => Math.max(...D.stops.filter((x) => x <= Math.max(1, S.n)));
   function fetchAudio(k, url) {                                            // cached; a failed fetch is forgotten, so it is tried again
     if (!cache.has(k)) cache.set(k, fetch(url).then((x) => { if (!x.ok) throw new Error(x.status); return x.arrayBuffer(); })

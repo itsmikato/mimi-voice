@@ -4,7 +4,7 @@
 import { open, check, done, BASE, toStep, playTop, loopAndSlide } from "./lib.mjs";
 import { fileURLToPath } from "node:url";
 
-const wav = fileURLToPath(new URL(".out/quiet.wav", import.meta.url));
+const wav = fileURLToPath(new URL(`.out/${process.env.WAV || "quiet"}.wav`, import.meta.url));   // WAV=noisy: a quiet take in a noisy room
 const { browser, page, errors } = await open({ ios: true, wav });
 if (process.env.SERVER !== "local") await page.route("http://localhost:7860/**", async (r) => {
   const res = await r.fetch({ url: r.request().url().replace("http://localhost:7860", "https://itsmikato-mimi-voice.hf.space") });
