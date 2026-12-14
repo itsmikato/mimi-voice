@@ -798,7 +798,7 @@
       if (n === 0) guideBox = null;
       if (n === 1) tell("say1", `<b>This is ${fromSample ? `${you}’s recording` : "your recording"}</b>, just as the microphone heard it: 24,000 numbers a second, one for every tiny step of the sound wave. Listen to it once more – then let Mimi make its copy.`,
         [["▶\uFE0E Listen again", playOrig], ["Next step: Mimi’s copy →", makeCopy, true]], figRaw());
-      if (n === 2) tell("say1", `<b>Mimi’s copy</b>, below the original: ${yours} voice rebuilt from nothing but numbers, 12.5 moments a second, each a stack of up to 32. Play both: can you hear a difference? Hardly – yet the copy needs only 400 numbers a second instead of 24,000. <b>The colours are the voice:</b> each moment is coloured by its numbers, so moments that sound alike get alike colours. Press play above the waves – it repeats until you stop it – and drag the slider down while it plays: when ${fromSample ? `does ${you} stop sounding like ${you}` : "do you stop sounding like you"}?`,
+      if (n === 2) tell("say1", `<b>Mimi’s copy</b>, below the original: ${yours} voice rebuilt from nothing but numbers, 12.5 moments a second, each a stack of up to 32. Play both: can you hear a difference? Hardly – yet the copy needs only 400 numbers a second instead of 24,000. <b>The colours are the voice:</b> each moment is coloured by how it sounds – the numbers that describe the voice, not the words – so voices that sound alike get alike colours. Press play above the waves – it repeats until you stop it – and drag the slider down while it plays: how far can Mimi compress ${fromSample ? `${you}’s voice before ${you} stops sounding like ${you}` : "your voice before you stop sounding like you"}?`,
         [["⇅ Lay them on top", () => compare()]], figCompare());   // the play button above the waves is the only one
       if (n === 3) tell("say1", slideText(S.n),
         [["⇅ Lay on top of the original", () => compare()], more ? [fromSample ? "Next step: a new sentence →" : "Next step: your clone →", goClone, true] : ["Next step: your card →", () => guide(6), true]], figStack(S.n));
@@ -814,10 +814,10 @@
   // while sliding (steps 2–3): what this many layers cost, and what is left of the voice
   function slideText(n) {
     const v = fromSample ? "the voice" : "your voice", per = n * 12.5, kb = n * 137.5 / 1000, x = Math.round(384 / kb);
-    const cost = `<b>${n} layer${n > 1 ? "s" : ""}</b> – ${per.toLocaleString("en")} numbers a second, ${kb < 1 ? kb.toFixed(2) : kb.toFixed(1)} kbit/s: ${x.toLocaleString("en")}× less data than plain audio.`;
+    const cost = `<b>${n} layer${n > 1 ? "s" : ""}</b> – ${per.toLocaleString("en")} numbers a second, ${kb < 1 ? kb.toFixed(2) : kb.toFixed(1)} kbit/s: compressed ${x.toLocaleString("en")}× against plain audio.`;
     if (n === 1) return `${cost} Only the caption is left: the words, but not ${v}. Play it: it sounds robotic – you can still make out what is said, but nobody says it. So the wave turns black, with no colour of a voice.`;
     if (n <= 4) return `${cost} ${v[0].toUpperCase() + v.slice(1)} starts to come back – rough, but there. Watch the colours shift: each new layer tells Mimi more about how it sounds.`;
-    if (n <= 12) return `${cost} Around here most people recognise themselves. Moshi, the talking model built on Mimi, speaks with 8.`;
+    if (n <= 12) return `${cost} Somewhere here the voice returns – ${fromSample ? "can you tell who it is?" : "do you recognise yours?"} Moshi, built on Mimi, speaks with 8.`;
     if (n < 32) return `${cost} Each layer now adds less – fine detail you barely hear.`;
     return `${cost} Mimi’s full copy – and still a fraction of the audio.`;
   }
